@@ -190,7 +190,7 @@ func TestBackupOlderSchemaThenUpgradeRestoredCopy(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for _, table := range []string{"site_settings", "account_security", "api_keys", "player_tags", "tags", "player_pictures", "message_settings", "message_servers", "offline_messages", "alert_dismissals", "server_alerts", "announcements", "discord_channels", "protection_settings", "protection_servers", "player_notes", "player_addresses", "address_bans", "player_exemptions", "penalty_links", "protection_events", "chat_settings", "chat_servers", "player_ranks", "account_players", "player_reports", "chat_commands", "penalty_deliveries", "player_penalties", "server_moderators"} {
+	for _, table := range []string{"plugin_files", "plugin_schema", "site_images", "site_settings", "account_security", "api_keys", "player_tags", "tags", "player_pictures", "message_settings", "message_servers", "offline_messages", "alert_dismissals", "server_alerts", "announcements", "discord_channels", "protection_settings", "protection_servers", "player_notes", "player_addresses", "address_bans", "player_exemptions", "penalty_links", "protection_events", "chat_settings", "chat_servers", "player_ranks", "account_players", "player_reports", "chat_commands", "penalty_deliveries", "player_penalties", "server_moderators"} {
 		if _, err := s.DB.Exec(`DROP TABLE ` + table); err != nil {
 			t.Fatal(err)
 		}

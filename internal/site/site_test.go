@@ -1,9 +1,12 @@
 package site
 
 import (
+	"bytes"
 	"context"
 	"encoding/xml"
 	"errors"
+	"image"
+	"image/png"
 	"io"
 	"log/slog"
 	"net/http"
@@ -86,6 +89,22 @@ func TestSettingsAreCheckedStoredAndApplied(t *testing.T) {
 	v = reopen(t, store, "1.0.0").Settings()
 	if v.Name != "Our Servers" || v.Accent != "#3b82f6" || len(v.Roles) != 1 || store.Allowed("viewer", "players.read") || lang.Game() != "de" {
 		t.Fatal(v)
+	}
+}
+
+func TestLogoSurvivesARestart(t *testing.T) {
+	s, store := service(t, "1.0.0")
+	var b bytes.Buffer
+	if err := png.Encode(&b, image.NewGray(image.Rect(0, 0, 8, 8))); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SaveImage(context.Background(), "owner", "icon", b.Bytes()); err != nil {
+		t.Fatal(err)
+	}
+	before, _ := s.Image("icon")
+	after, ok := reopen(t, store, "1.0.0").Image("icon")
+	if !ok || after.Version != before.Version || !bytes.Equal(after.Data, before.Data) {
+		t.Fatal("logo lost")
 	}
 }
 

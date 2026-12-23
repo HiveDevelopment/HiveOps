@@ -90,7 +90,8 @@ func (s *Store) SearchPlayers(ctx context.Context, actor User, f PlayerFilter, p
 }
 
 // ChatMessage is one public chat line a log contained. ObservedAt is when HiveOps
-// read it: game logs hold no date.
+// read it: game logs hold no date. An imported one comes from IW4MAdmin with its
+// own time; it may be team chat, and has no server ID when that server is not here.
 type ChatMessage struct {
 	ID         string `json:"id"`
 	ServerID   string `json:"server_id"`
@@ -99,6 +100,7 @@ type ChatMessage struct {
 	Name       string `json:"name"`
 	Message    string `json:"message"`
 	ObservedAt int64  `json:"observed_at"`
+	Imported   bool   `json:"imported,omitempty"`
 }
 
 type ChatFilter struct {
@@ -106,16 +108,42 @@ type ChatFilter struct {
 	From, To                 int64
 }
 
-const chatColumns = `SELECT c.id,c.server_id,g.name,c.player_id,c.name,c.message,c.observed_at FROM community_activity c JOIN game_servers g ON g.id=c.server_id JOIN events e ON e.id=c.id WHERE c.kind='chat' AND `
+// Both parts give the same columns, for the latest or next messages of each.
+const (
+	readChat     = `SELECT c.id,c.server_id,g.name AS server_name,c.player_id,c.name,c.message,c.observed_at,0 AS imported,e.position FROM community_activity c JOIN game_servers g ON g.id=c.server_id JOIN events e ON e.id=c.id WHERE c.kind='chat' AND `
+	importedChat = `SELECT c.id,COALESCE(g.id,'') AS server_id,COALESCE(g.name,h.name,'') AS server_name,c.player_id,p.name,c.message,c.observed_at,1 AS imported,c.position FROM imported_chat c JOIN imported_players p ON p.player_id=c.player_id LEFT JOIN game_servers g ON g.id=c.server_id LEFT JOIN imported_servers h ON h.id=c.server_id WHERE `
+)
+
+// chatRows merges the chat HiveOps read with imported chat. Each part is limited
+// by itself first, so neither is sorted as a whole.
+func (s *Store) chatRows(ctx context.Context, q interface {
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+}, actor, where string, args []any, descending bool, limit, offset int) ([]ChatMessage, error) {
+	order := ` ORDER BY %sobserved_at,%sposition,%sid`
+	if descending {
+		order = ` ORDER BY %sobserved_at DESC,%sposition DESC,%sid`
+	}
+	by := func(alias string) string { return strings.ReplaceAll(order, "%s", alias) }
+	inner := strings.Replace(by("c."), "c.position", "e.position", 1) + ` LIMIT ?`
+	all := append(append([]any{actor}, args...), limit+offset)
+	all = append(append(append(all, actor, actor), args...), limit+offset, limit, offset)
+	rows, err := q.QueryContext(ctx, s.Bind(`SELECT m.id,m.server_id,m.server_name,m.player_id,m.name,m.message,m.observed_at,m.imported FROM (SELECT * FROM (`+readChat+AccessPredicate("c.server_id")+strings.ReplaceAll(where, "%position", "e.position")+inner+`) a UNION ALL SELECT * FROM (`+importedChat+importedChatVisibility()+strings.ReplaceAll(where, "%position", "c.position")+by("c.")+` LIMIT ?) b) m`+by("m.")+` LIMIT ? OFFSET ?`), all...)
+	if err != nil {
+		return nil, err
+	}
+	return scanChat(rows)
+}
 
 func scanChat(rows *sql.Rows) ([]ChatMessage, error) {
 	defer rows.Close()
 	result := []ChatMessage{}
 	for rows.Next() {
 		var v ChatMessage
-		if err := rows.Scan(&v.ID, &v.ServerID, &v.ServerName, &v.PlayerID, &v.Name, &v.Message, &v.ObservedAt); err != nil {
+		var imported int
+		if err := rows.Scan(&v.ID, &v.ServerID, &v.ServerName, &v.PlayerID, &v.Name, &v.Message, &v.ObservedAt, &imported); err != nil {
 			return nil, err
 		}
+		v.Imported = imported == 1
 		result = append(result, v)
 	}
 	return result, rows.Err()
@@ -128,7 +156,7 @@ func (s *Store) SearchChat(ctx context.Context, actor string, f ChatFilter, page
 	if err != nil {
 		return result, err
 	}
-	where, args := AccessPredicate("c.server_id"), []any{actor}
+	where, args := "", []any{}
 	if f.ServerID != "" {
 		where, args = where+` AND c.server_id=?`, append(args, f.ServerID)
 	}
@@ -149,14 +177,15 @@ func (s *Store) SearchChat(ctx context.Context, actor string, f ChatFilter, page
 		return result, err
 	}
 	defer tx.Rollback()
-	if err = tx.QueryRowContext(ctx, s.Bind(`SELECT COUNT(*) FROM community_activity c WHERE c.kind='chat' AND `+where), args...).Scan(&result.Total); err != nil {
+	var imported int64
+	if err = tx.QueryRowContext(ctx, s.Bind(`SELECT COUNT(*) FROM community_activity c WHERE c.kind='chat' AND `+AccessPredicate("c.server_id")+where), append([]any{actor}, args...)...).Scan(&result.Total); err != nil {
 		return result, err
 	}
-	rows, err := tx.QueryContext(ctx, s.Bind(chatColumns+where+` ORDER BY c.observed_at DESC,e.position DESC,c.id LIMIT ? OFFSET ?`), append(args, size, (page-1)*size)...)
-	if err != nil {
+	if err = tx.QueryRowContext(ctx, s.Bind(`SELECT COUNT(*) FROM imported_chat c WHERE `+importedChatVisibility()+where), append([]any{actor, actor}, args...)...).Scan(&imported); err != nil {
 		return result, err
 	}
-	if result.Items, err = scanChat(rows); err != nil {
+	result.Total += imported
+	if result.Items, err = s.chatRows(ctx, tx, actor, where, args, true, size, (page-1)*size); err != nil {
 		return result, err
 	}
 	return finishDirectoryPage(result), tx.Commit()
@@ -178,6 +207,9 @@ func (s *Store) ChatAroundMessage(ctx context.Context, actor, id string) (ChatCo
 	v := ChatContext{MessageID: id}
 	var position int64
 	err := s.DB.QueryRowContext(ctx, s.Bind(`SELECT c.server_id,g.name,c.observed_at,e.position FROM community_activity c JOIN game_servers g ON g.id=c.server_id JOIN events e ON e.id=c.id WHERE c.id=? AND c.kind='chat' AND `+AccessPredicate("c.server_id")), id, actor).Scan(&v.ServerID, &v.ServerName, &v.At, &position)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = s.DB.QueryRowContext(ctx, s.Bind(`SELECT c.server_id,COALESCE(g.name,h.name,''),c.observed_at,c.position FROM imported_chat c LEFT JOIN game_servers g ON g.id=c.server_id LEFT JOIN imported_servers h ON h.id=c.server_id WHERE c.id=? AND `+importedChatVisibility()), id, actor, actor).Scan(&v.ServerID, &v.ServerName, &v.At, &position)
+	}
 	if err != nil {
 		return v, err
 	}
@@ -204,23 +236,17 @@ func (s *Store) ChatAroundPenalty(ctx context.Context, actor, id string) (ChatCo
 }
 
 func (s *Store) chatAround(ctx context.Context, actor string, v ChatContext, position int64) (ChatContext, error) {
-	scope := AccessPredicate("c.server_id") + ` AND c.server_id=? AND `
-	args := []any{actor, v.ServerID, v.At, v.At, position}
-	rows, err := s.DB.QueryContext(ctx, s.Bind(chatColumns+scope+`(c.observed_at<? OR c.observed_at=? AND e.position<=?) ORDER BY c.observed_at DESC,e.position DESC,c.id LIMIT ?`), append(args, contextSize+1)...)
+	args := []any{v.ServerID, v.At, v.At, position}
+	before, err := s.chatRows(ctx, s.DB, actor, ` AND c.server_id=? AND (c.observed_at<? OR c.observed_at=? AND %position<=?)`, args, true, contextSize+1, 0)
 	if err != nil {
 		return v, err
 	}
-	before, err := scanChat(rows)
+	after, err := s.chatRows(ctx, s.DB, actor, ` AND c.server_id=? AND (c.observed_at>? OR c.observed_at=? AND %position>?)`, args, false, contextSize, 0)
 	if err != nil {
 		return v, err
 	}
-	rows, err = s.DB.QueryContext(ctx, s.Bind(chatColumns+scope+`(c.observed_at>? OR c.observed_at=? AND e.position>?) ORDER BY c.observed_at,e.position,c.id LIMIT ?`), append(args, contextSize)...)
-	if err != nil {
-		return v, err
-	}
-	after, err := scanChat(rows)
-	if err != nil {
-		return v, err
+	if strings.HasPrefix(v.ServerID, ImportedServerPrefix) {
+		v.ServerID = ""
 	}
 	v.Messages = []ChatMessage{}
 	for i := len(before) - 1; i >= 0; i-- {

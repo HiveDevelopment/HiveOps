@@ -21,3 +21,13 @@ describe('admin navigation', () => {
     for (const hash of ['#/admin/nope', '#/admin/staff/edit', '#/admin/servers/%', '#/admin/servers/a%2Fb', '#/admin/servers/a/edit/nope', '#/admin/servers/a/nope', '#/admin/servers/a/log/nope', '#/admin/players/', '#/admin/players/a%2Fb', '#/admin/players/a/nope', '#/admin/players/a/chat/nope', '#/admin/staff?q=a']) expect(parseAdminRoute(hash)).toEqual({ page: 'missing' })
   })
 })
+
+describe('addresses for the pages of plugins', () => {
+  it('opens parts of the leaderboard and of the statistics', () => {
+    for (const path of ['games?map=mp_rust', 'match/12', 'hiveops', 'one/two/3', 'maps/mp_rust']) expect(parseAdminRoute(`#/admin/leaderboard/${path}`)).toEqual({ page: 'leaderboard' })
+    for (const path of ['../x', 'a/b/c/d', 'a%2Fb', '']) expect(parseAdminRoute(`#/admin/leaderboard/${path}`)).toEqual({ page: 'missing' })
+    const route = { page: 'players', playerID: 'p1', tab: 'stats' as const, part: 'weapons' }
+    expect(parseAdminRoute(adminURL(route))).toEqual(route)
+    for (const path of ['weapons', 'stats/A', 'stats/', 'stats/a/b', 'notes/a']) expect(parseAdminRoute(`#/admin/players/p1/${path}`)).toEqual({ page: 'missing' })
+  })
+})

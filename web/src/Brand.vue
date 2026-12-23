@@ -1,4 +1,7 @@
 <script setup lang="ts">
-import { look } from './look'
+import { computed } from 'vue'
+import { look, siteName } from './look'
+// Without an own small icon the narrow menu shows the whole logo, scaled down.
+const icon = computed(() => look.icon || look.logo || (look.name ? '' : '/branding/hive-icon.png'))
 </script>
-<template><span v-if="look.name" class="brand"><span class="brand-name">{{ look.name }}</span></span><span v-else class="brand" role="img" aria-label="HiveOps"><img class="brand-full" src="/branding/hiveops-logo.png" width="396" height="140" alt="" decoding="async" /><img class="brand-icon" src="/branding/hive-icon.png" width="448" height="500" alt="" decoding="async" /></span></template>
+<template><span class="brand" role="img" :aria-label="siteName"><img v-if="look.logo" class="brand-full brand-own" :src="look.logo" alt="" decoding="async" /><span v-else-if="look.name" class="brand-name">{{ look.name }}</span><img v-else class="brand-full" src="/branding/hiveops-logo.png" width="396" height="140" alt="" decoding="async" /><img v-if="icon" class="brand-icon" :src="icon" alt="" decoding="async" /></span></template>

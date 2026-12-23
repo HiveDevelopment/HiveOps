@@ -13,12 +13,19 @@ import (
 
 	"github.com/HiveSoftware/HiveOps/internal/database"
 	"github.com/HiveSoftware/HiveOps/internal/monitor"
+	"github.com/HiveSoftware/HiveOps/internal/plugin"
 	"github.com/HiveSoftware/HiveOps/internal/roster"
 	"github.com/HiveSoftware/HiveOps/web"
 )
 
 func (a *API) publicCapabilities(w http.ResponseWriter, r *http.Request) {
-	send(w, 200, map[string]bool{"enabled": a.config.PublicWeb})
+	pages := map[string]plugin.Page{}
+	if a.config.PublicWeb {
+		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+		defer cancel()
+		pages = a.pluginPages(ctx, "")
+	}
+	send(w, 200, map[string]any{"enabled": a.config.PublicWeb, "pages": pages})
 }
 func (a *API) public(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -239,13 +246,12 @@ func (a *API) publicPlayers(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, "search must be at most 128 bytes")
 		return
 	}
-	search = strings.NewReplacer("!", "!!", "%", "!%", "_", "!_").Replace(search)
 	page, size, paged, ok := publicPageRequest(w, r, 25, 50)
 	if !ok {
 		return
 	}
 	if paged {
-		result, err := a.store.PublicPlayerPage(r.Context(), "%"+search+"%", page, size)
+		result, err := a.store.PublicPlayerPage(r.Context(), search, page, size)
 		if err != nil {
 			fail(w, 503, "player directory unavailable")
 			return
@@ -253,7 +259,7 @@ func (a *API) publicPlayers(w http.ResponseWriter, r *http.Request) {
 		send(w, 200, result)
 		return
 	}
-	players, err := a.store.PublicPlayers(r.Context(), "%"+search+"%")
+	players, err := a.store.PublicPlayers(r.Context(), search)
 	if err != nil {
 		fail(w, 503, "player directory unavailable")
 		return

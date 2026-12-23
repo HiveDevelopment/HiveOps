@@ -10,7 +10,7 @@ onUnmounted(() => { alive = false })
 </script>
 <template>
   <div class="context"><p v-if="error" class="muted">{{ error }}</p><p v-else-if="!data" class="muted" role="status">Loading chat…</p>
-    <template v-else><p class="muted">Public chat on {{ data.server_name }} around {{ new Date(data.at).toLocaleString() }}. Times are when HiveOps read the line.</p>
+    <template v-else><p class="muted">Chat on {{ data.server_name }} around {{ new Date(data.at).toLocaleString() }}. <template v-if="data.messages.some(m => m.imported)">Some of it is from IW4MAdmin, with its original times, and can be team chat.</template><template v-else>Times are when HiveOps read the line.</template></p>
       <ol v-if="data.messages.length"><li v-for="m in data.messages" :key="m.id" :class="{ chosen: m.id === data.message_id }"><time class="muted">{{ new Date(m.observed_at).toLocaleTimeString() }}</time><PlayerName :id="m.player_id" :name="m.name" /><span>{{ m.message }}</span></li></ol><p v-else class="muted">Nobody wrote anything around then.</p></template></div>
 </template>
 <style scoped>

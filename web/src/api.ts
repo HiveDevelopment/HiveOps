@@ -19,14 +19,14 @@ export interface User { id: string; username: string; role: string; permissions:
 export type StaffAccount = Pick<User, 'id' | 'username' | 'role' | 'two_factor'>
 export const may = (user: User | null | undefined, permission: string) => !!user?.permissions.includes(permission)
 export interface Tag { id: string; name: string; players: number }
-export interface ChatMessage { id: string; server_id: string; server_name: string; player_id: string; name: string; message: string; observed_at: number }
+export interface ChatMessage { id: string; server_id: string; server_name: string; player_id: string; name: string; message: string; observed_at: number; imported?: boolean }
 export interface ChatContext { server_id: string; server_name: string; at: number; message_id?: string; messages: ChatMessage[] }
 export interface StaffMember { player_id?: string; name: string; rank_name: string; servers: string[]; all_servers: boolean; hidden?: boolean; last_seen_at?: number }
 export interface AuditRecord { id: string; actor_id: string; actor_name: string; action: string; target_id: string; target_name: string; created_at: number }
 export interface Update { current: string; latest: string; url: string; newer: boolean; checked_at: number; error: string }
-export interface SiteSettings { name: string; tagline: string; description: string; links: { title: string; url: string }[]; about: boolean; show_rules: boolean; public_staff: boolean; preset: string; accent: string; mode: string; lock_theme: boolean; language: string; game_language: string; require_two_factor: boolean; roles: Record<string, Record<string, boolean>>; hide_bots: boolean; banners: boolean; pictures: boolean; update_check: boolean; update_repository: string }
+export interface SiteSettings { name: string; tagline: string; description: string; links: { title: string; url: string }[]; about: boolean; show_rules: boolean; public_staff: boolean; preset: string; accent: string; mode: string; lock_theme: boolean; festive: string; language: string; game_language: string; require_two_factor: boolean; roles: Record<string, Record<string, boolean>>; hide_bots: boolean; banners: boolean; pictures: boolean; update_check: boolean; update_repository: string }
 export interface Choice { permission: string; label: string; text: string; ceiling: string[]; default: string[] }
-export interface SiteOverview { settings: SiteSettings; presets: string[]; languages: string[]; choices: Choice[]; tags: Tag[]; update: Update; two_factor_available: boolean }
+export interface SiteOverview { settings: SiteSettings; presets: string[]; seasons: { id: string; from: string; to: string }[]; languages: string[]; choices: Choice[]; tags: Tag[]; update: Update; two_factor_available: boolean }
 export interface HostOption { name: string; kind: 'bool' | 'int' | 'list' | 'string'; value: boolean | number | string[] | null; fixed?: string }
 export interface HostSettings { available: boolean; options: HostOption[]; can_restart: boolean; https: boolean; shadow: boolean; your_address: string }
 export interface AccountSecurity { two_factor: boolean; backup_codes_left: number; two_factor_available: boolean; two_factor_required: boolean; keys_allowed: boolean; keys: { id: string; name: string; created_at: number; last_used_at: number }[]; player_id: string; pictures: boolean }
@@ -81,8 +81,10 @@ export interface DiscordChannel { id: string; server_id: string; server_name: st
 export interface MessageOverview { settings: MessageSettings; health: Record<string, string>; feed: { items: number; fetched_at: number; error: string } | null; channels: DiscordChannel[]; sent: Record<string, { at: number; error: string }>; key_loaded: boolean; country_file_loaded: boolean; monitoring: boolean; shadow_mode: boolean }
 export interface PenaltyReasons { presets: { name: string; text: string }[]; rules: string[]; servers: Record<string, string[]> }
 export interface PluginField { key: string; label: string; help: string; kind: 'text' | 'number' | 'switch' | 'choice' | 'list'; default: unknown; min: number; max: number; options?: { value: string; label: string }[]; fields?: PluginField[] }
-export interface PluginState { id: string; name: string; version: string; author: string; text: string; fields: PluginField[]; settings: Record<string, any>; servers: string[]; running: boolean; problem: string; dropped: number; hidden: string[] }
-export interface PluginOverview { plugins: PluginState[]; servers: { id: string; name: string }[]; shadow_mode: boolean }
+export interface PluginState { id: string; name: string; version: string; author: string; text: string; fields: PluginField[]; settings: Record<string, any>; servers: string[]; running: boolean; problem: string; dropped: number; hidden: string[]; file: boolean }
+export interface PluginOverview { plugins: PluginState[]; servers: { id: string; name: string }[]; shadow_mode: boolean; folder: string; files: PluginFile[] }
+/** A plugin file that does not run: it waits for an owner, or has a problem. */
+export interface PluginFile { file: string; id: string; name: string; version: string; author: string; text: string; sha256: string; update: boolean; problem: string }
 export interface ScriptOverview { settings: { action: 'record' | 'flag' | 'ban'; checks: Record<string, boolean>; servers: { server_id: string; name: string; enabled: boolean; detection: boolean }[] }; health: Record<string, { checked_at: number; version: string; error: string }>; shadow_mode: boolean }
 export interface Detection { id: string; server_id: string; server_name: string; player_id: string; name: string; check: string; verdict: 'flag' | 'ban'; value: number; hits: number; location: string; evidence: { weapon: string; location: string; kill: boolean; distance: number; snap: number; offset: number }[]; state: string; created_at: number }
 export interface RadarArea { west: number; east: number; north: number; south: number; left: number; right: number; top: number; bottom: number; rotation: number; center_x: number; center_y: number; scale: number }

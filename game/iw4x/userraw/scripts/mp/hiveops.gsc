@@ -20,7 +20,7 @@
 
 init()
 {
-	setDvar( "hiveops_script", "2" );
+	setDvar( "hiveops_script", "3" );
 	setDvar( "hiveops_command", "" );
 	setDvar( "hiveops_result", "" );
 	setDvar( "hiveops_probe", "" );
@@ -389,7 +389,7 @@ hookCallbacks()
 	level.hiveops_damage = level.callbackPlayerDamage;
 	level.callbackPlayerDamage = ::onDamage;
 
-	if ( level.hiveops_hits )
+	if ( level.hiveops_hits || level.hiveops_stats > 0 )
 	{
 		level.hiveops_killed = level.callbackPlayerKilled;
 		level.callbackPlayerKilled = ::onKilled;
@@ -414,7 +414,10 @@ onDamage( eInflictor, eAttacker, iDamage, iDFlags, sMeansOfDeath, sWeapon, vPoin
 
 onKilled( eInflictor, eAttacker, iDamage, sMeansOfDeath, sWeapon, vDir, sHitLoc, psOffsetTime, deathAnimDuration )
 {
-	self reportHit( "K", eAttacker, sMeansOfDeath, sWeapon, sHitLoc );
+	if ( level.hiveops_hits )
+		self reportHit( "K", eAttacker, sMeansOfDeath, sWeapon, sHitLoc );
+	if ( level.hiveops_stats > 0 )
+		self reportPlaces( eAttacker, sMeansOfDeath, sWeapon, sHitLoc );
 	self [[ level.hiveops_killed ]]( eInflictor, eAttacker, iDamage, sMeansOfDeath, sWeapon, vDir, sHitLoc, psOffsetTime, deathAnimDuration );
 }
 
@@ -512,9 +515,9 @@ boneOf( location )
 
 // -------------------------------------------------------------- statistics
 
-// What the game log lacks: results, shots and called killstreaks. With
-// hiveops_stats 2 the kills and hits follow as well, because an IW4x version
-// that ignores logPrint does not write those either.
+// What the game log lacks: results, shots, called killstreaks and where players
+// were when somebody was killed. With hiveops_stats 2 the kills and hits follow as
+// well, because an IW4x version that ignores logPrint does not write those either.
 startStats()
 {
 	level.hiveops_fired = [];
@@ -700,6 +703,37 @@ countDamage( attacker, damage, means, weapon, location )
 		level.hiveops_struck[ key ] = 1;
 }
 
+// Where both players were, for maps and for camping: the attacker's eyes and the
+// place that was hit, as IW4MAdmin's script measures them. Then the game time,
+// whether a killstreak did it, and how far the attacker looked through the sight.
+reportPlaces( attacker, means, weapon, location )
+{
+	if ( means == "MOD_FALLING" || !isDefined( attacker ) )
+		return;
+
+	streak = !isPlayer( attacker ) || maps\mp\_utility::isKillstreakWeapon( weapon );
+	if ( !isPlayer( attacker ) && isDefined( attacker.owner ) )
+		attacker = attacker.owner;
+	if ( !isPlayer( attacker ) || attacker == self || !isDefined( attacker.guid ) || !isDefined( self.guid ) )
+		return;
+
+	line = "P;" + attacker.guid + ";" + self.guid + ";" + placeText( attacker getTagOrigin( "tag_eye" ) ) + ";" + placeText( self getTagOrigin( boneOf( location ) ) );
+	line += ";" + getTime() + ";" + streak + ";" + attacker playerADS();
+	level thread writePlaces( line );
+}
+
+// The game writes the death itself in this same frame. This line has to follow it.
+writePlaces( line )
+{
+	wait 0.05;
+	statLine( line );
+}
+
+placeText( place )
+{
+	return int( place[ 0 ] ) + "," + int( place[ 1 ] ) + "," + int( place[ 2 ] );
+}
+
 // Takes the place of the game's own function, which only writes the log line.
 writeDeath( lifeId, attacker, damage, means, weapon, primaryWeapon, location )
 {
@@ -729,6 +763,9 @@ plainName( name )
 watchResult()
 {
 	level waittill( "game_win", winner );
+
+	if ( level.teamBased )
+		statLine( "G;" + getTeamScore( "allies" ) + ";" + getTeamScore( "axis" ) );
 
 	foreach ( player in level.players )
 	{

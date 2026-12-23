@@ -15,3 +15,4 @@ web/node_modules
 .codex
 *.pem
 *.key
+private

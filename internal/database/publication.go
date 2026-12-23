@@ -96,7 +96,7 @@ func (s *Store) publicPlayerReady(ctx context.Context) error {
 
 // SQL uses source-scoped facts before names, aggregates, search and limits.
 func (s *Store) publicPlayerFacts() string {
-	return `WITH visible AS (SELECT o.* FROM player_observations o JOIN server_publication p ON p.server_id=o.server_id WHERE p.published=1 AND p.profiles=1` + s.withoutBots("o.guid") + `),ranked AS (SELECT v.*,ROW_NUMBER() OVER (PARTITION BY player_id ORDER BY observed_at DESC,sequence DESC) AS current_rank FROM visible v) `
+	return `WITH visible AS (SELECT o.player_id,o.game,o.guid,o.name,o.observed_at,o.sequence FROM player_observations o JOIN server_publication p ON p.server_id=o.server_id WHERE p.published=1 AND p.profiles=1` + s.withoutBots("o.guid") + `),ranked AS (SELECT v.*,ROW_NUMBER() OVER (PARTITION BY player_id ORDER BY observed_at DESC,sequence DESC) AS current_rank FROM visible v) `
 }
 
 const publicPlayerColumns = `player_id,game,MAX(CASE WHEN current_rank=1 THEN CASE WHEN name=guid THEN 'Unnamed player' ELSE name END END),MIN(observed_at),MAX(observed_at),COUNT(*)`

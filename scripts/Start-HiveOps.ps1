@@ -9,7 +9,7 @@ $binaryPath = (Resolve-Path -LiteralPath $binaryPath).Path
 if ($env:HIVEOPS_CREDENTIAL_KEY) { throw 'An inline credential key is already configured. Use the normal application command with that environment, or explicitly switch to its matching key file.' }
 if (-not $CredentialKeyFile) { $CredentialKeyFile = $env:HIVEOPS_CREDENTIAL_KEY_FILE }
 if ($ConfigFile) { $ConfigFile = (Resolve-Path -LiteralPath $ConfigFile).Path }
-$usingConfig = $ConfigFile -or $env:HIVEOPS_CONFIG_FILE
+$usingConfig = $ConfigFile -or $env:HIVEOPS_CONFIG_FILE -or (Test-Path -LiteralPath (Join-Path $projectRoot 'hiveops.json'))
 if (-not $CredentialKeyFile -and -not $usingConfig) { $CredentialKeyFile = Join-Path $projectRoot 'data/private/credentials.key' }
 if ($CredentialKeyFile -and -not (Test-Path -LiteralPath $CredentialKeyFile -PathType Leaf)) { throw 'Credential key file is missing. For a new credential store only, generate it using --generate-credential-key. Recover the original key if credentials already exist; never replace a lost key.' }
 $credentialPath = ''

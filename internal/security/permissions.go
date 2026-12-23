@@ -50,6 +50,7 @@ var Choices = []Choice{
 	{"reports.read", "Player reports", "Reports that players sent", everyone, everyone},
 	{"alerts.read", "Alerts", "Server lost, restored and frozen alerts", everyone, everyone},
 	{"staff.read", "Staff list", "Everybody with an in-game rank", everyone, everyone},
+	{"plugins.manage", "Plugin tools", "Change what plugins offer", admins, admins},
 	{"audit.read", "Audit log", "What staff changed on servers they can view", moderators, admins},
 	{"rcon.console", "Full RCON console", "Send any console command. RCON commands must also be granted for the server", admins, nobody},
 	{"api.use", "API keys", "Create keys that let other programs read what the account can read", everyone, admins},
@@ -83,6 +84,9 @@ func (p Policy) Allowed(role, permission string) bool {
 	}
 	return slices.Contains(c.Default, role)
 }
+
+// Names are all permissions there are.
+func Names() []string { return Policy{}.List("owner") }
 
 // List returns everything a role can do, for the website to show the right pages.
 func (p Policy) List(role string) []string {

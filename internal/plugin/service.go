@@ -1,13 +1,16 @@
-// Package plugin runs the optional modules that come with HiveOps. They are part
-// of the program; nothing is ever loaded from a file or the network. A plugin is
-// off until an owner turns it on for a server, and it only sees those servers.
+// Package plugin runs optional modules. Some are part of HiveOps. Others are files
+// that somebody put in the plugins folder and an owner approved; each of those runs
+// as a program of its own (see external.go). A plugin is off until an owner turns it
+// on for a server.
 package plugin
 
 import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"log/slog"
+	"net/url"
 	"runtime/debug"
 	"slices"
 	"sync"
@@ -15,6 +18,7 @@ import (
 	"time"
 
 	"github.com/HiveSoftware/HiveOps/internal/chat"
+	"github.com/HiveSoftware/HiveOps/internal/config"
 	"github.com/HiveSoftware/HiveOps/internal/database"
 	"github.com/HiveSoftware/HiveOps/internal/ingestion"
 )
@@ -31,6 +35,11 @@ type Definition struct {
 	// Open checks the settings and prepares an instance. It must not start or
 	// send anything, because it is also called for settings that are then refused.
 	Open func(Host, json.RawMessage) (Instance, error)
+	// Command does something from the command line while HiveOps is stopped, such as
+	// an import. Only a plugin in a file can have one.
+	Command func(ctx context.Context, h Host, args []string, out io.Writer) error
+
+	external bool // it comes from a file
 }
 
 // Host is what a plugin gets from HiveOps. A plugin must stay within Servers.
@@ -41,6 +50,7 @@ type Host struct {
 	Log     *slog.Logger
 	Shadow  bool
 	Servers []string
+	DataDir string // of HiveOps, only for a plugin file
 }
 
 // Instance is one plugin with its settings. A change of settings stops it, waits
@@ -53,7 +63,42 @@ type Instance struct {
 	// Run is a background worker. It returns when its context ends. Returning
 	// an error earlier turns the plugin off and tells the owner.
 	Run func(context.Context) error
+	// Data answers the plugin's own pages. The result is sent as JSON.
+	Data func(context.Context, Request) (any, error)
+	// Change does what staff asked for on one of those pages. It must check May, and
+	// answer with a PageError when that is not allowed.
+	Change func(context.Context, Request, json.RawMessage) (any, error)
+	// Replaces names pages of HiveOps that the plugin's own pages stand in for. The
+	// page of HiveOps stays, with its own link.
+	Replaces []string
+	// Close ends what Open began. It is called once, after everything else ended.
+	Close func()
 }
+
+// Pages that a plugin may take the place of.
+const (
+	PageLeaderboard = "leaderboard"
+	PagePlayerStats = "player-stats"
+)
+
+// Request asks for the data of a plugin page.
+type Request struct {
+	Path   string
+	Query  url.Values
+	Public bool
+	Actor  string            // the account that asks, empty on the public website
+	May    func(string) bool // what that account may do on the website, nil on the public one
+	// Servers are those the plugin is on for and the reader may see, never none.
+	Servers []database.StatServer
+}
+
+// PageError is an answer from Data that the reader is shown.
+type PageError struct {
+	Status int
+	Text   string
+}
+
+func (e PageError) Error() string { return e.Text }
 
 type running struct {
 	definition Definition
@@ -80,6 +125,7 @@ type Service struct {
 	log         *slog.Logger
 	reserved    func(word string) bool
 	definitions []Definition
+	files       *files // nil when there is no plugins folder
 	stopWait    time.Duration
 
 	saving sync.Mutex // held while plugins are replaced, started or stopped
@@ -89,8 +135,13 @@ type Service struct {
 }
 
 // New reads what owners chose. reserved tells which command names HiveOps uses.
-func New(ctx context.Context, store *database.Store, shadow bool, log *slog.Logger, reserved func(string) bool) (*Service, error) {
-	return open(ctx, store, shadow, log, reserved, Catalog())
+func New(ctx context.Context, store *database.Store, c config.Config, log *slog.Logger, reserved func(string) bool) (*Service, error) {
+	s, err := open(ctx, store, c.Shadow, log, reserved, Catalog())
+	if err != nil {
+		return nil, err
+	}
+	s.files = newFiles(c, log)
+	return s, s.approved(ctx)
 }
 
 func open(ctx context.Context, store *database.Store, shadow bool, log *slog.Logger, reserved func(string) bool, definitions []Definition) (*Service, error) {
@@ -98,22 +149,43 @@ func open(ctx context.Context, store *database.Store, shadow bool, log *slog.Log
 	if err != nil {
 		return nil, errors.New("cannot read plugin settings")
 	}
-	s := &Service{store: store, shadow: shadow, log: log, reserved: reserved, definitions: definitions, stopWait: stepTimeout, active: map[string]*running{}}
+	s := &Service{store: store, shadow: shadow, log: log, reserved: reserved, stopWait: stepTimeout, active: map[string]*running{}}
 	for _, d := range definitions {
-		record := records[d.ID]
-		r, err := s.prepare(d, json.RawMessage(record.Payload), record.Servers)
-		if err != nil {
-			// One plugin never keeps HiveOps from starting.
-			log.Warn("a plugin is off because its stored settings cannot be used", "plugin", d.ID)
-			r = &running{definition: d, servers: record.Servers, log: log.With("plugin", d.ID)}
-			if r.settings, err = check(d.Fields, nil); err != nil {
-				return nil, err
-			}
-			r.fail("The stored settings cannot be used. Check them and save again.")
+		if err = s.add(d, records[d.ID]); err != nil {
+			return nil, err
 		}
-		s.active[d.ID] = r
 	}
 	return s, nil
+}
+
+// add prepares a plugin with what an owner chose before. It is called before the
+// plugins run, or with saving held.
+func (s *Service) add(d Definition, record database.PluginRecord) error {
+	r, err := s.prepare(d, json.RawMessage(record.Payload), record.Servers)
+	if err != nil {
+		// One plugin never keeps HiveOps from starting.
+		s.log.Warn("a plugin is off because it could not start with its stored settings", "plugin", d.ID)
+		problem := "The stored settings cannot be used. Check them and save again."
+		if !errors.Is(err, ErrSettings) {
+			problem = "It could not be started. The HiveOps log has the details. Save again to try once more."
+			s.log.Error("a plugin could not be started", "plugin", d.ID, "error", err)
+		}
+		r = &running{definition: d, servers: record.Servers, log: s.log.With("plugin", d.ID)}
+		if r.settings, err = check(d.Fields, nil); err != nil {
+			return err
+		}
+		r.fail(problem)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.active[d.ID] == nil {
+		s.definitions = append(s.definitions, d)
+	} else {
+		s.definitions = slices.Clone(s.definitions)
+		s.definitions[slices.IndexFunc(s.definitions, func(v Definition) bool { return v.ID == d.ID })] = d
+	}
+	s.active[d.ID] = r
+	return nil
 }
 
 func (s *Service) prepare(d Definition, raw json.RawMessage, servers []string) (r *running, err error) {
@@ -131,10 +203,18 @@ func (s *Service) prepare(d Definition, raw json.RawMessage, servers []string) (
 	if err != nil {
 		return nil, err
 	}
+	if d.external && len(servers) == 0 {
+		return r, nil // a file runs only while it is on somewhere
+	}
 	r.instance, err = d.Open(Host{Store: s.store, Log: r.log, Shadow: s.shadow, Servers: slices.Clone(servers)}, payload)
 	if err != nil {
 		return nil, err
 	}
+	defer func() {
+		if err != nil {
+			r.close()
+		}
+	}()
 	seen := map[string]bool{}
 	for _, v := range r.instance.Commands {
 		if _, known := database.RankNames[v.Rank]; !known || !chat.CommandWord(v.Name) {
@@ -146,6 +226,12 @@ func (s *Service) prepare(d Definition, raw json.RawMessage, servers []string) (
 		seen[v.Name] = true
 	}
 	return r, nil
+}
+
+func (r *running) close() {
+	if r.instance.Close != nil {
+		r.instance.Close()
+	}
 }
 
 func (r *running) fail(text string) {
@@ -208,8 +294,18 @@ func (s *Service) stop(r *running) bool {
 	go func() { r.busy.Wait(); close(done) }()
 	select {
 	case <-done:
+		r.close()
 		return true
 	case <-time.After(s.stopWait):
+		if r.instance.Close != nil {
+			// A program of its own can always be ended, and then nothing waits for it.
+			r.close()
+			select {
+			case <-done:
+				return true
+			case <-time.After(s.stopWait):
+			}
+		}
 		r.log.Error("a plugin did not stop in time")
 		return false
 	}
@@ -322,6 +418,102 @@ func (s *Service) command(ctx context.Context, r *running, run func(context.Cont
 	return err
 }
 
+// Page is a plugin that stands in for a page of HiveOps. Files is the address of the
+// script that draws it.
+type Page struct {
+	ID    string `json:"id"`
+	Name  string `json:"name"`
+	Files string `json:"files"`
+}
+
+// Pages says which plugin has which page of HiveOps, for somebody who may see these
+// servers. The plugin that is first in the catalog has it.
+func (s *Service) Pages(servers []database.StatServer) map[string]Page {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	pages := map[string]Page{}
+	for _, d := range s.definitions {
+		r := s.active[d.ID]
+		if !r.on.Load() || r.instance.Data == nil || len(r.visible(servers)) == 0 {
+			continue
+		}
+		for _, page := range r.instance.Replaces {
+			if pages[page].ID == "" {
+				pages[page] = Page{d.ID, d.Name, s.files.web(d.ID)}
+			}
+		}
+	}
+	return pages
+}
+
+// Replacing reports whether any page is replaced at all.
+func (s *Service) Replacing() bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	for _, r := range s.active {
+		if r.on.Load() && r.instance.Data != nil && len(r.instance.Replaces) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+func (r *running) visible(servers []database.StatServer) []database.StatServer {
+	list := []database.StatServer{}
+	for _, v := range servers {
+		if slices.Contains(r.servers, v.ID) {
+			list = append(list, v)
+		}
+	}
+	return list
+}
+
+// Data asks a plugin for a page. A plugin that is off, or only on for servers the
+// reader may not see, is the same as an unknown one.
+func (s *Service) Data(ctx context.Context, id string, v Request) (any, error) {
+	return s.page(id, v, func(i Instance) func(Request) (any, error) {
+		if i.Data == nil {
+			return nil
+		}
+		return func(v Request) (any, error) { return i.Data(ctx, v) }
+	})
+}
+
+// Change passes on what staff want to change on a page of a plugin.
+func (s *Service) Change(ctx context.Context, id string, v Request, body json.RawMessage) (any, error) {
+	return s.page(id, v, func(i Instance) func(Request) (any, error) {
+		if i.Change == nil {
+			return nil
+		}
+		return func(v Request) (any, error) { return i.Change(ctx, v, body) }
+	})
+}
+
+func (s *Service) page(id string, v Request, pick func(Instance) func(Request) (any, error)) (result any, err error) {
+	s.mu.RLock()
+	r := s.active[id]
+	var answer func(Request) (any, error)
+	if r != nil && r.on.Load() {
+		answer = pick(r.instance)
+	}
+	on := answer != nil
+	if on {
+		v.Servers = r.visible(v.Servers)
+		if on = len(v.Servers) > 0; on {
+			r.busy.Add(1)
+		}
+	}
+	s.mu.RUnlock()
+	if !on {
+		return nil, ErrUnknown
+	}
+	defer r.busy.Done()
+	if !r.guard(func() { result, err = answer(v) }) {
+		return nil, errors.New("the plugin stopped")
+	}
+	return result, err
+}
+
 // Listed implements chat.Extras for !plugins.
 func (s *Service) Listed(server string) []string {
 	s.mu.RLock()
@@ -351,11 +543,14 @@ type State struct {
 	Dropped  int64          `json:"dropped"`
 	// Hidden are commands that nobody can type, because something else has the name.
 	Hidden []string `json:"hidden"`
+	File   bool     `json:"file"` // it can be removed
 }
 type Overview struct {
 	Plugins []State           `json:"plugins"`
 	Servers []database.Server `json:"servers"`
 	Shadow  bool              `json:"shadow_mode"`
+	Folder  string            `json:"folder"`
+	Files   []FileState       `json:"files"` // those that wait for an owner
 }
 
 func (s *Service) Overview(ctx context.Context) (Overview, error) {
@@ -363,13 +558,18 @@ func (s *Service) Overview(ctx context.Context) (Overview, error) {
 	if err != nil {
 		return Overview{}, err
 	}
-	v := Overview{Plugins: []State{}, Servers: servers, Shadow: s.shadow}
+	v := Overview{Plugins: []State{}, Servers: servers, Shadow: s.shadow, Files: []FileState{}}
+	if s.files != nil {
+		if v.Folder, v.Files, err = s.waiting(ctx); err != nil {
+			return Overview{}, err
+		}
+	}
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	taken := map[string]map[string]bool{} // command, then server
 	for _, d := range s.definitions {
 		r := s.active[d.ID]
-		state := State{ID: d.ID, Name: d.Name, Version: d.Version, Author: d.Author, Text: d.Text, Fields: d.Fields, Settings: r.settings, Servers: []string{}, Running: r.on.Load(), Dropped: r.dropped.Load(), Hidden: []string{}}
+		state := State{ID: d.ID, Name: d.Name, Version: d.Version, Author: d.Author, Text: d.Text, Fields: d.Fields, Settings: r.settings, Servers: []string{}, Running: r.on.Load(), Dropped: r.dropped.Load(), Hidden: []string{}, File: d.external}
 		if problem := r.problem.Load(); problem != nil {
 			state.Problem = *problem
 		}
@@ -425,6 +625,12 @@ func (s *Service) Save(ctx context.Context, actor, id string, v Change) error {
 	if err != nil {
 		return err
 	}
+	kept := false
+	defer func() {
+		if !kept {
+			r.close()
+		}
+	}()
 	for _, c := range r.instance.Commands {
 		if s.reserved(c.Name) {
 			return settingsError("HiveOps already has a command called " + c.Name)
@@ -442,6 +648,7 @@ func (s *Service) Save(ctx context.Context, actor, id string, v Change) error {
 	if err = s.store.SavePlugin(ctx, actor, id, database.PluginRecord{Payload: string(payload), Servers: servers}); err != nil {
 		return err
 	}
+	kept = true
 	old := s.active[id]
 	if !s.stop(old) {
 		// Two instances must never run together, so this one waits for a restart.

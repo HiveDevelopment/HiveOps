@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"regexp"
 	"strings"
@@ -20,11 +21,65 @@ import (
 // siteLook is what a visitor needs before the first page can be drawn.
 func (a *API) siteLook(w http.ResponseWriter, _ *http.Request) {
 	if a.site == nil {
-		send(w, 200, map[string]any{"name": "", "tagline": "", "preset": "hive", "accent": "", "mode": "dark", "lock_theme": false, "language": "en", "about": false, "pictures": false})
+		send(w, 200, map[string]any{"name": "", "tagline": "", "preset": "hive", "accent": "", "mode": "dark", "lock_theme": false, "festive": "", "language": "en", "about": false, "pictures": false, "logo": "", "icon": ""})
 		return
 	}
 	v := a.site.Settings()
-	send(w, 200, map[string]any{"name": v.Name, "tagline": v.Tagline, "preset": v.Preset, "accent": v.Accent, "mode": v.Mode, "lock_theme": v.LockTheme, "language": v.Language, "about": v.About && a.config.PublicWeb, "pictures": v.Pictures})
+	send(w, 200, map[string]any{"name": v.Name, "tagline": v.Tagline, "preset": v.Preset, "accent": v.Accent, "mode": v.Mode, "lock_theme": v.LockTheme, "festive": v.FestiveNow(time.Now()), "language": v.Language, "about": v.About && a.config.PublicWeb, "pictures": v.Pictures, "logo": a.imageURL("logo"), "icon": a.imageURL("icon")})
+}
+
+func (a *API) imageURL(kind string) string {
+	v, ok := a.site.Image(kind)
+	if !ok {
+		return ""
+	}
+	return "/api/site/images/" + kind + "?v=" + v.Version
+}
+
+// siteImage needs no sign-in, because the login page shows the logo too.
+func (a *API) siteImage(w http.ResponseWriter, r *http.Request) {
+	var v site.Image
+	ok := false
+	if a.site != nil {
+		v, ok = a.site.Image(r.PathValue("kind"))
+	}
+	if !ok {
+		fail(w, 404, "picture not found")
+		return
+	}
+	w.Header().Set("Content-Type", "image/png")
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")
+	if r.URL.Query().Get("v") == v.Version {
+		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+	}
+	_, _ = w.Write(v.Data)
+}
+
+func (a *API) saveSiteImage(w http.ResponseWriter, r *http.Request) {
+	if r.Header.Get("Content-Type") != "image/png" {
+		fail(w, 415, "image/png required")
+		return
+	}
+	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, site.MaxImageBytes))
+	if err != nil {
+		fail(w, 413, "the picture is too large")
+		return
+	}
+	if len(data) == 0 {
+		fail(w, 400, "the picture is empty")
+		return
+	}
+	a.replaceSiteImage(w, r, data)
+}
+
+func (a *API) deleteSiteImage(w http.ResponseWriter, r *http.Request) { a.replaceSiteImage(w, r, nil) }
+
+func (a *API) replaceSiteImage(w http.ResponseWriter, r *http.Request, data []byte) {
+	if err := a.site.SaveImage(r.Context(), currentUser(r).ID, r.PathValue("kind"), data); err != nil {
+		siteFailure(w, err)
+		return
+	}
+	w.WriteHeader(204)
 }
 
 func (a *API) publicAbout(w http.ResponseWriter, r *http.Request) {
@@ -127,7 +182,7 @@ func (a *API) siteSettings(w http.ResponseWriter, r *http.Request) {
 		siteFailure(w, err)
 		return
 	}
-	send(w, 200, map[string]any{"settings": a.site.Settings(), "presets": site.Presets, "languages": lang.Codes, "choices": security.Choices, "tags": tags, "update": a.site.LastUpdate(), "two_factor_available": a.vault != nil})
+	send(w, 200, map[string]any{"settings": a.site.Settings(), "presets": site.Presets, "seasons": site.Seasons, "languages": lang.Codes, "choices": security.Choices, "tags": tags, "update": a.site.LastUpdate(), "two_factor_available": a.vault != nil})
 }
 
 func (a *API) saveSiteSettings(w http.ResponseWriter, r *http.Request) {

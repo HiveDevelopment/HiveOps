@@ -154,7 +154,7 @@ func (s *Store) activity(ctx context.Context, after int64, actor string) ([]Queu
 		predicate = " AND " + AccessPredicate("e.server_id")
 		args = append(args, actor)
 	}
-	rows, err := s.DB.QueryContext(ctx, s.Bind(`SELECT o.sequence,e.id,e.server_id,e.source_id,e.position,e.kind,e.payload,e.ingested_at,g.name FROM event_outbox o JOIN events e ON e.id=o.event_id JOIN game_servers g ON g.id=e.server_id WHERE o.sequence>? AND e.kind NOT IN ('ScriptReport','StatsStreamReset')`+predicate+` ORDER BY o.sequence DESC LIMIT 100`), args...)
+	rows, err := s.DB.QueryContext(ctx, s.Bind(`SELECT o.sequence,e.id,e.server_id,e.source_id,e.position,e.kind,e.payload,e.ingested_at,g.name FROM event_outbox o JOIN events e ON e.id=o.event_id JOIN game_servers g ON g.id=e.server_id WHERE o.sequence>? AND e.kind NOT IN ('ScriptReport','StatsStreamReset','ImportedPlayerName')`+predicate+` ORDER BY o.sequence DESC LIMIT 100`), args...)
 	if err != nil {
 		return nil, err
 	}

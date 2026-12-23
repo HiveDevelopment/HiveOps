@@ -24,6 +24,12 @@ func publicText(s string, limit int) string {
 	}
 	return strings.TrimSpace(string(result))
 }
+
+// PublicChat cleans a message as it is shown, and leaves out typed commands.
+func PublicChat(text string) (string, bool) {
+	text = publicText(text, 512)
+	return text, text != "" && !strings.ContainsAny(text[:1], "!/@")
+}
 func (p *Processor) community(ctx context.Context, tx *sql.Tx, event pending, fields map[string]string) error {
 	kind := map[string]string{"PlayerConnected": "joined", "PlayerDisconnected": "left", "ChatMessage": "chat"}[event.kind]
 	if kind == "" {
@@ -39,8 +45,8 @@ func (p *Processor) community(ctx context.Context, tx *sql.Tx, event pending, fi
 	}
 	message := ""
 	if kind == "chat" {
-		message = publicText(fields["message"], 512)
-		if message == "" || strings.ContainsAny(message[:1], "!/@") || p.hidden != nil && p.hidden(message) {
+		var ok bool
+		if message, ok = PublicChat(fields["message"]); !ok || p.hidden != nil && p.hidden(message) {
 			return nil
 		}
 	}

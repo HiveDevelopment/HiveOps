@@ -2,11 +2,11 @@ export interface StatTotals { kills: number; deaths: number; kd: number; best_st
 export interface LeaderboardRow extends StatTotals { rank: number; id: string; name: string; last_at: number; qualified: boolean }
 export interface StatServer { id: string; name: string }
 export interface LeaderboardPage { items: LeaderboardRow[]; page: number; page_size: number; total: number; total_pages: number; has_next: boolean; servers: StatServer[]; has_results: boolean; has_accuracy: boolean }
-export interface WeaponStat { weapon: string; kills: number; killed_by: number; headshots: number; hits: number; damage: number; shots: number | null; accuracy: number | null }
+export interface WeaponStat { weapon: string; kills: number; killed_by: number; headshots: number | null; hits: number; damage: number; shots: number | null; accuracy: number | null }
 export interface HitStat { location: string; hits: number; damage: number }
 export interface MatchStat { map: string; game_type: string; kills: number; deaths: number; best_streak: number; result: '' | 'win' | 'loss' | 'draw'; at: number }
 export interface MapStat { map: string; game_type: string; matches: number; kills: number; deaths: number; best_kills: number; best_streak: number; wins: number; losses: number; kills_record: boolean; streak_record: boolean }
-export interface PlayerStats extends StatTotals { found: boolean; suicides: number; headshots: number; melee: number; damage: number; hits: number; shots: number | null; first_at: number; last_at: number; servers: StatServer[]; weapons: WeaponStat[]; locations: HitStat[]; killstreaks: { streak: string; used: number }[]; maps: MapStat[]; recent: MatchStat[]; players: number; ranks: { sort: Sort; rank: number }[] }
+export interface PlayerStats extends StatTotals { found: boolean; suicides: number; headshots: number; melee: number; damage: number; hits: number; shots: number | null; first_at: number; last_at: number; servers: StatServer[]; weapons: WeaponStat[]; locations: HitStat[]; killstreaks: { streak: string; used: number }[]; maps: MapStat[]; recent: MatchStat[]; players: number; ranks: { sort: Sort; rank: number }[]; imported_until?: number }
 
 export const sorts = ['kills', 'deaths', 'kd', 'streak', 'wins', 'losses', 'accuracy'] as const
 export type Sort = typeof sorts[number]
@@ -40,6 +40,8 @@ export const sortBy = (b: Board, sort: Sort): Board => ({ ...b, sort, ascending:
 export const ratio = (n: number) => n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 export const percent = (n: number | null) => n === null ? '—' : `${n.toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`
 export const amount = (n: number | null) => n === null ? '—' : n.toLocaleString()
+/** Whoever has a kill had a streak and a match. Without one, nobody kept count. */
+export const counted = (n: number, kills: number) => n || !kills ? n : null
 
 const gameTypes: Record<string, string> = { arena: 'Arena', ctf: 'Capture the Flag', dd: 'Demolition', dm: 'Free-for-all', dom: 'Domination', gtnw: 'Global Thermo-Nuclear War', koth: 'Headquarters', oneflag: 'One-Flag CTF', sab: 'Sabotage', sd: 'Search & Destroy', war: 'Team Deathmatch' }
 export const gameType = (id: string) => gameTypes[id] || id.toUpperCase()
@@ -102,7 +104,7 @@ export function killstreakLines(v: Pick<PlayerStats, 'weapons' | 'killstreaks'>)
 /** Weapons the player used, without killstreaks and those that only hit them. */
 export const usedWeapons = (list: WeaponStat[]) => list.filter(w => !streakOf(w.weapon) && w.kills + w.hits + (w.shots || 0) > 0)
 
-export interface WeaponGroup { base: string; name: string; kind: string; kills: number; headshots: number; hits: number; damage: number; accuracy: number | null; share: number; attachment?: string }
+export interface WeaponGroup { base: string; name: string; kind: string; kills: number; headshots: number | null; hits: number; damage: number; accuracy: number | null; share: number; attachment?: string }
 /** One line for each weapon, whatever was attached to it. */
 export function weaponGroups(list: WeaponStat[]): WeaponGroup[] {
   const used = usedWeapons(list), total = Math.max(1, used.reduce((n, w) => n + w.kills, 0))
@@ -111,7 +113,7 @@ export function weaponGroups(list: WeaponStat[]): WeaponGroup[] {
   return [...groups].map(([base, all]) => {
     const sum = (pick: (w: WeaponStat) => number) => all.reduce((n, w) => n + pick(w), 0), kills = sum(w => w.kills), shots = sum(w => w.shots || 0)
     const best = [...all].sort((a, b) => b.kills - a.kills)[0]!
-    return { base, name: describeWeapon(best.weapon).name, kind: weaponClass(base), kills, headshots: sum(w => w.headshots), hits: sum(w => w.hits), damage: sum(w => w.damage), accuracy: shots ? sum(w => (w.accuracy || 0) * (w.shots || 0)) / shots : null, share: kills / total * 100, attachment: describeWeapon(best.weapon).attachments.join(' · ') || undefined }
+    return { base, name: describeWeapon(best.weapon).name, kind: weaponClass(base), kills, headshots: all.some(w => w.headshots === null) ? null : sum(w => w.headshots!), hits: sum(w => w.hits), damage: sum(w => w.damage), accuracy: shots ? sum(w => (w.accuracy || 0) * (w.shots || 0)) / shots : null, share: kills / total * 100, attachment: describeWeapon(best.weapon).attachments.join(' · ') || undefined }
   }).sort((a, b) => b.kills - a.kills || b.hits - a.hits)
 }
 

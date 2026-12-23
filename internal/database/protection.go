@@ -168,9 +168,16 @@ type PlayerNote struct {
 
 const maxNotes = 100
 
+// noteVisibility takes two actor arguments. A note without a server came from
+// IW4MAdmin and is for owners and staff who moderate a server where the player
+// was seen.
+func noteVisibility() string {
+	return `(` + moderatorPredicate("n.server_id", kickRoles) + ` OR (n.server_id='' AND EXISTS (SELECT 1 FROM player_observations seen WHERE seen.player_id=n.player_id AND ` + moderatorPredicate("seen.server_id", kickRoles) + `)))`
+}
+
 // PlayerNotes lists notes from servers the reader moderates, never from others.
 func (s *Store) PlayerNotes(ctx context.Context, actor User, player string) ([]PlayerNote, error) {
-	rows, err := s.DB.QueryContext(ctx, s.Bind(`SELECT n.id,n.server_id,COALESCE(g.name,''),n.note,n.author_name,n.created_at FROM player_notes n LEFT JOIN game_servers g ON g.id=n.server_id WHERE n.player_id=? AND n.removed_at=0 AND `+moderatorPredicate("n.server_id", kickRoles)+` ORDER BY n.created_at DESC,n.id DESC LIMIT 1000`), player, actor.ID)
+	rows, err := s.DB.QueryContext(ctx, s.Bind(`SELECT n.id,n.server_id,COALESCE(g.name,''),n.note,n.author_name,n.created_at FROM player_notes n LEFT JOIN game_servers g ON g.id=n.server_id WHERE n.player_id=? AND n.removed_at=0 AND `+noteVisibility()+` ORDER BY n.created_at DESC,n.id DESC LIMIT 1000`), player, actor.ID, actor.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -234,8 +241,8 @@ func (s *Store) addNote(ctx context.Context, actor PenaltyActor, server, player,
 
 // RemoveNote hides a note. The row stays, with who removed it.
 func (s *Store) RemoveNote(ctx context.Context, actor User, id string, now int64) error {
-	var server string
-	if err := s.DB.QueryRowContext(ctx, s.Bind(`SELECT n.server_id FROM player_notes n WHERE n.id=? AND n.removed_at=0 AND `+moderatorPredicate("n.server_id", kickRoles)), id, actor.ID).Scan(&server); err != nil {
+	var server, player string
+	if err := s.DB.QueryRowContext(ctx, s.Bind(`SELECT n.server_id,n.player_id FROM player_notes n WHERE n.id=? AND n.removed_at=0 AND `+noteVisibility()), id, actor.ID, actor.ID).Scan(&server, &player); err != nil {
 		return err
 	}
 	tx, err := s.DB.BeginTx(ctx, nil)
@@ -246,7 +253,7 @@ func (s *Store) RemoveNote(ctx context.Context, actor User, id string, now int64
 	if _, err = tx.ExecContext(ctx, s.Bind(`UPDATE player_notes SET removed_at=?,removed_by=?,removed_name=? WHERE id=? AND removed_at=0`), now, actor.ID, actor.Username, id); err != nil {
 		return err
 	}
-	if err = s.auditTx(ctx, tx, actor.ID, "players.note.remove", server); err != nil {
+	if err = s.auditTx(ctx, tx, actor.ID, "players.note.remove", scopeTarget(server, player)); err != nil {
 		return err
 	}
 	return tx.Commit()

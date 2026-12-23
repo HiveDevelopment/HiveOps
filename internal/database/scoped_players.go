@@ -3,6 +3,7 @@ package database
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"strings"
 
 	"github.com/HiveSoftware/HiveOps/internal/identity"
@@ -95,6 +96,12 @@ func (s *Store) ScopedPlayerProfile(ctx context.Context, actor, server, id strin
 	defer tx.Rollback()
 	prefix, args := s.playerVisibility(actor, server, id)
 	p, err := scanScopedPlayer(tx.QueryRowContext(ctx, s.Bind(prefix+`SELECT player_id,game,guid,MAX(CASE WHEN current_rank=1 THEN name END),MIN(observed_at),MAX(observed_at),COUNT(*),COUNT(DISTINCT server_id) FROM ranked GROUP BY player_id,game,guid`), args...))
+	if errors.Is(err, sql.ErrNoRows) && server == "" {
+		if profile.Player, err = s.importedProfile(ctx, tx, actor, id); err == nil {
+			profile.Aliases = append(profile.Aliases, PlayerAlias{Name: profile.Player.Name, FirstObservedAt: profile.Player.FirstObservedAt, LastObservedAt: profile.Player.LastObservedAt})
+		}
+		return profile, err
+	}
 	if err != nil {
 		return profile, err
 	}

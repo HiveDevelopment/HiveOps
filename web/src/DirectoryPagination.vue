@@ -18,5 +18,5 @@ function link(page: number) { return directoryURL(props.section, page, props.siz
   </nav>
 </template>
 <style scoped>
-.directory-pagination{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:16px;margin:20px 0;font-size:13px}.page-links{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.page-links>a,.page-links>span{border:1px solid var(--border);border-radius:6px;padding:9px 13px}.page-links>span{color:var(--muted);opacity:.65}
+.directory-pagination{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:16px;margin:20px 0;font-size:13px}.page-links{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.page-links>a,.page-links>span{border:1px solid var(--border);border-radius:6px;padding:9px 13px}.page-links>a:hover{background:var(--hover);border-color:var(--border-hover)}.page-links>span{color:var(--muted);opacity:.65}
 </style>

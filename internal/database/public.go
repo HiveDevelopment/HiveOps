@@ -2,6 +2,7 @@ package database
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"strings"
 )
@@ -17,29 +18,20 @@ type PublicPlayer struct {
 }
 
 func (s *Store) PublicPlayers(ctx context.Context, search string) ([]PublicPlayer, error) {
-	if err := s.publicPlayerReady(ctx); err != nil {
-		return nil, err
-	}
-	rows, err := s.DB.QueryContext(ctx, s.Bind(s.publicPlayerFacts()+`SELECT `+publicPlayerColumns+` FROM ranked GROUP BY player_id,game HAVING MAX(CASE WHEN current_rank=1 AND name<>guid AND LOWER(name) LIKE ? ESCAPE '!' THEN 1 ELSE 0 END)=1 ORDER BY MAX(observed_at) DESC,player_id DESC LIMIT 50`), search)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	result := make([]PublicPlayer, 0)
-	for rows.Next() {
-		p, err := scanPublicPlayer(rows)
-		if err != nil {
-			return nil, err
-		}
-		result = append(result, p)
-	}
-	return result, rows.Err()
+	players, err := s.publicPlayers(ctx, search)
+	return append([]PublicPlayer{}, players[:min(len(players), 50)]...), err
 }
+
 func (s *Store) PublicPlayer(ctx context.Context, id string) (PublicPlayer, error) {
 	if err := s.publicPlayerReady(ctx); err != nil {
 		return PublicPlayer{}, err
 	}
-	return scanPublicPlayer(s.DB.QueryRowContext(ctx, s.Bind(s.publicPlayerFacts()+`SELECT `+publicPlayerColumns+` FROM ranked WHERE player_id=? GROUP BY player_id,game`), id))
+	p, err := scanPublicPlayer(s.DB.QueryRowContext(ctx, s.Bind(s.publicPlayerFacts()+`SELECT `+publicPlayerColumns+` FROM ranked WHERE player_id=? GROUP BY player_id,game`), id))
+	if !errors.Is(err, sql.ErrNoRows) {
+		return p, err
+	}
+	// Imported statistics put people on the leaderboard who were never seen here.
+	return scanPublicPlayer(s.DB.QueryRowContext(ctx, s.Bind(`SELECT o.player_id,g.game,CASE WHEN MAX(o.name)=MAX(o.guid) THEN 'Unnamed player' ELSE MAX(o.name) END,MIN(o.first_at),MAX(o.last_at),0 FROM imported_player_stats o JOIN server_publication p ON p.server_id=o.server_id JOIN game_servers g ON g.id=o.server_id WHERE p.published=1 AND p.profiles=1 AND o.player_id=?`+s.withoutBots("o.guid")+` GROUP BY o.player_id,g.game`), id))
 }
 
 type PublishedServer struct {

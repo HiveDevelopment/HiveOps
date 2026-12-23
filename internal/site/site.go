@@ -48,6 +48,7 @@ type Settings struct {
 	Accent    string `json:"accent"` // empty for the preset's own colour
 	Mode      string `json:"mode"`   // what a new visitor sees
 	LockTheme bool   `json:"lock_theme"`
+	Festive   string `json:"festive"` // empty for none, "auto" or a season
 
 	Language     string `json:"language"`
 	GameLanguage string `json:"game_language"`
@@ -114,6 +115,9 @@ func check(v Settings) (Settings, error) {
 	if v.Accent != "" && !accentPattern.MatchString(v.Accent) || !slices.Contains(Presets, v.Preset) || v.Mode != "dark" && v.Mode != "light" {
 		return v, settingsError("choose a listed theme, dark or light, and a colour such as #3b82f6")
 	}
+	if !festiveKnown(v.Festive) {
+		return v, settingsError("choose a listed festive look")
+	}
 	if !lang.Known(v.Language) || !lang.Known(v.GameLanguage) {
 		return v, settingsError("choose a listed language")
 	}
@@ -149,6 +153,7 @@ type Service struct {
 	log     *slog.Logger
 	version string
 	current atomic.Pointer[Settings]
+	images  atomic.Pointer[map[string]Image]
 	saving  sync.Mutex
 	wake    chan struct{}
 
@@ -173,6 +178,9 @@ func New(ctx context.Context, store *database.Store, version string, log *slog.L
 	}
 	if v, err = check(v); err != nil {
 		return nil, errors.New("stored website settings are not valid")
+	}
+	if err = s.loadImages(ctx); err != nil {
+		return nil, errors.New("cannot read the website logo")
 	}
 	s.apply(v)
 	return s, nil

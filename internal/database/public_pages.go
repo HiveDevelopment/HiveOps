@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strings"
 )
 
 const MaxPublicPage = 100000
@@ -55,30 +56,87 @@ func (s *Store) PublicServerPage(ctx context.Context, page, size int) (Directory
 	return finishDirectoryPage(p), rows.Err()
 }
 
+// PublicPlayerPage is one page of the players whose latest name has the search text.
 func (s *Store) PublicPlayerPage(ctx context.Context, search string, page, size int) (DirectoryPage[PublicPlayer], error) {
 	p, err := directoryPage[PublicPlayer](page, size, 50)
 	if err != nil {
 		return p, err
 	}
-	if err := s.publicPlayerReady(ctx); err != nil {
-		return p, err
-	}
-	// Explicit column names keep the grouped CTE portable across providers.
-	query := s.publicPlayerFacts() + `,filtered AS (SELECT player_id,game,MAX(CASE WHEN current_rank=1 THEN CASE WHEN name=guid THEN 'Unnamed player' ELSE name END END) AS current_name,MIN(observed_at) AS first_at,MAX(observed_at) AS last_at,COUNT(*) AS observation_count FROM ranked GROUP BY player_id,game HAVING MAX(CASE WHEN current_rank=1 AND name<>guid AND LOWER(name) LIKE ? ESCAPE '!' THEN 1 ELSE 0 END)=1),selected AS (SELECT * FROM filtered ORDER BY last_at DESC,player_id DESC LIMIT ? OFFSET ?) SELECT selected.player_id,selected.game,selected.current_name,selected.first_at,selected.last_at,selected.observation_count,totals.n FROM (SELECT COUNT(*) AS n FROM filtered) totals LEFT JOIN selected ON 1=1 ORDER BY selected.last_at DESC,selected.player_id DESC`
-	rows, err := s.DB.QueryContext(ctx, s.Bind(query), search, size, (page-1)*size)
+	players, err := s.publicPlayers(ctx, search)
 	if err != nil {
 		return p, err
 	}
-	defer rows.Close()
+	p.Total = int64(len(players))
+	from := min((page-1)*size, len(players))
+	p.Items = append(p.Items, players[from:min(from+size, len(players))]...)
+	return finishDirectoryPage(p), nil
+}
+
+// publicPlayers finds players, the last seen first. The list of everybody is kept in
+// memory. Which servers show their players is asked for every request, so somebody who
+// may no longer be shown is gone at once. The result must not be changed.
+func (s *Store) publicPlayers(ctx context.Context, search string) ([]PublicPlayer, error) {
+	if err := s.publicPlayerReady(ctx); err != nil {
+		return nil, err
+	}
+	rows, err := s.DB.QueryContext(ctx, `SELECT server_id FROM server_publication WHERE published=1 AND profiles=1`)
+	if err != nil {
+		return nil, err
+	}
+	ids := []string{}
 	for rows.Next() {
-		var id, game, name sql.NullString
-		var first, last, count sql.NullInt64
-		if err := rows.Scan(&id, &game, &name, &first, &last, &count, &p.Total); err != nil {
-			return p, err
+		var id string
+		if err = rows.Scan(&id); err != nil {
+			break
 		}
-		if id.Valid {
-			p.Items = append(p.Items, PublicPlayer{ID: id.String, Game: game.String, Name: name.String, FirstObservedAt: first.Int64, LastObservedAt: last.Int64, Observations: count.Int64})
+		ids = append(ids, id)
+	}
+	if err == nil {
+		err = rows.Err()
+	}
+	rows.Close()
+	if err != nil || len(ids) == 0 {
+		return nil, err
+	}
+	hideBots := s.BotsHidden()
+	all, err := s.directory.get(ctx, cacheKey(ids, hideBots), func(ctx context.Context) (*[]PublicPlayer, error) { return s.loadPublicPlayers(ctx, ids, hideBots) })
+	if err != nil || search == "" {
+		if err != nil {
+			return nil, err
+		}
+		return *all, nil
+	}
+	search = strings.ToLower(search)
+	found := []PublicPlayer{}
+	for _, v := range *all {
+		if strings.Contains(strings.ToLower(v.Name), search) {
+			found = append(found, v)
 		}
 	}
-	return finishDirectoryPage(p), rows.Err()
+	return found, nil
+}
+
+func (s *Store) loadPublicPlayers(ctx context.Context, servers []string, hideBots bool) (*[]PublicPlayer, error) {
+	args := []any{}
+	for _, id := range servers {
+		args = append(args, id)
+	}
+	where := `o.server_id IN (` + marks(len(servers)) + `)`
+	if hideBots {
+		where += ` AND LOWER(o.guid) NOT LIKE 'bot%'`
+	}
+	rows, err := s.DB.QueryContext(ctx, s.Bind(`WITH ranked AS (SELECT o.player_id,o.game,o.guid,o.name,o.observed_at,ROW_NUMBER() OVER (PARTITION BY o.player_id ORDER BY o.observed_at DESC,o.sequence DESC) AS current_rank FROM player_observations o WHERE `+where+`) SELECT player_id,game,MAX(CASE WHEN current_rank=1 THEN name END),MIN(observed_at),MAX(observed_at),COUNT(*) FROM ranked GROUP BY player_id,game HAVING MAX(CASE WHEN current_rank=1 AND name<>guid THEN 1 ELSE 0 END)=1 ORDER BY MAX(observed_at) DESC,player_id DESC`), args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	list := []PublicPlayer{}
+	for rows.Next() {
+		p, err := scanPublicPlayer(rows)
+		if err != nil {
+			return nil, err
+		}
+		list = append(list, p)
+	}
+	return &list, rows.Err()
 }

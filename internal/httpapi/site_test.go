@@ -371,9 +371,9 @@ func TestPublicSitePagesShowOnlyWhatWasChosen(t *testing.T) {
 	f.call("", "GET", "/api/public/about", nil, 404)
 	f.call("", "GET", "/banners/a.svg", nil, 404)
 	v := f.site.Settings()
-	v.Name, v.About, v.Banners, v.Description = "Our Servers", true, true, "Hello"
+	v.Name, v.About, v.Banners, v.Description, v.Festive = "Our Servers", true, true, "Hello", "halloween"
 	f.call("owner", "PUT", "/api/site-settings", v, 204)
-	if body := f.call("", "GET", "/api/site", nil, 200); !strings.Contains(body, "Our Servers") || strings.Contains(body, "require") || strings.Contains(body, "roles") {
+	if body := f.call("", "GET", "/api/site", nil, 200); !strings.Contains(body, "Our Servers") || !strings.Contains(body, `"festive":"halloween"`) || strings.Contains(body, "require") || strings.Contains(body, "roles") {
 		t.Fatal(body)
 	}
 	if body := f.call("", "GET", "/api/public/about", nil, 200); !strings.Contains(body, "Hello") || !strings.Contains(body, `"staff":[]`) {

@@ -1,12 +1,13 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, provide, ref } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, provide, ref, watch } from 'vue'
 import { api, APIError, may, type User, type GameServer, type Diagnostics, type ServerState, type GameEvent, type Summary, type LogSourceStatus, type AlertList } from './api'
 import Brand from './Brand.vue'
 import Icon from './Icon.vue'
 import Dashboard from './Dashboard.vue'
 import PlayerDirectory from './PlayerDirectory.vue'
 import PlayerProfile from './PlayerProfile.vue'
-import Leaderboard from './Leaderboard.vue'
+import BoardPage from './BoardPage.vue'
+import { loadStaffPages, pluginPages } from './pluginPages'
 import EventList from './EventList.vue'
 import Staff from './Staff.vue'
 import Account from './Account.vue'
@@ -31,9 +32,11 @@ import StaffList from './StaffList.vue'
 import SiteSettings from './SiteSettings.vue'
 import { t } from './lang'
 import { look, siteName, theme, toggleTheme } from './look'
+import FestiveArt from './FestiveArt.vue'
+import FestiveDrift from './FestiveDrift.vue'
 import PublicWebfront from './PublicWebfront.vue'
 import { mergeActivity } from './events'
-import { profileLinks } from './links'
+import { permissions, profileLinks } from './links'
 import { isSearchKey } from './palette'
 import { providerName } from './labels'
 
@@ -50,9 +53,11 @@ function syncPublicRoute() {
   publicPage.value = !isStaffRoute(window.location.hash)
   route.value = parseAdminRoute(window.location.hash)
   error.value = ''; mobileOpen.value = false
+  if (user.value && !publicPage.value && (page.value === 'activity' || page.value === 'dashboard')) void reload()
 }
 const user = ref<User | null>(null)
 provide(profileLinks, computed(() => !publicPage.value && may(user.value, 'players.read')))
+provide(permissions, computed(() => publicPage.value ? [] : user.value?.permissions || []))
 const servers = ref<GameServer[]>([])
 const diagnostics = ref<Diagnostics | null>(null)
 const states = ref<Record<string, ServerState>>({})
@@ -101,14 +106,13 @@ function startActivity() {
   source.addEventListener('session-expired', () => { if (activitySource !== source) return; showError(new APIError('Your session expired. Sign in again.', 401)) })
 }
 function visibilityChanged() { if (document.hidden) stopActivity(); else startActivity() }
-async function toggleSidebar() { if (isMobile.value) { mobileOpen.value = !mobileOpen.value; if (mobileOpen.value) { await nextTick(); sidebarElement.value?.querySelector('button')?.focus() } } else { collapsed.value = !collapsed.value; localStorage.setItem('hiveops-sidebar', collapsed.value ? 'collapsed' : 'expanded') } }
-function navigate(target: string) { setRoute(adminURL({ page: target })); if (target === 'activity' || target === 'dashboard') void reload() }
+async function toggleSidebar() { if (isMobile.value) { mobileOpen.value = !mobileOpen.value; if (mobileOpen.value) { await nextTick(); sidebarElement.value?.querySelector<HTMLElement>('nav a')?.focus() } } else { collapsed.value = !collapsed.value; localStorage.setItem('hiveops-sidebar', collapsed.value ? 'collapsed' : 'expanded') } }
 
 function showError(e: unknown) {
   error.value = e instanceof Error ? e.message : 'Something went wrong.'
   if (e instanceof APIError && e.status === 401) { user.value = null; clearData() }
 }
-function clearData() { stopActivity(); servers.value = []; states.value = {}; sources.value = {}; diagnostics.value = null; summary.value = null; activity.value = []; alerts.value = 0 }
+function clearData() { stopActivity(); pluginPages.staff = undefined; servers.value = []; states.value = {}; sources.value = {}; diagnostics.value = null; summary.value = null; activity.value = []; alerts.value = 0 }
 function passwordChanged() { user.value = null; clearData(); error.value = ''; notice.value = 'Password updated. Sign in again.'; showLogin() }
 async function refresh() {
   const accountId = user.value?.id
@@ -123,6 +127,8 @@ async function refresh() {
   if ((page.value === 'dashboard' || page.value === 'activity') && streamState.value !== 'live') { const records = await api<GameEvent[]>('/activity'); if (user.value?.id === accountId) activity.value = records }
   startActivity()
 }
+// Plugins are turned on and off while people are looking, so this is asked again with each page.
+watch([() => user.value?.id, page, () => route.value.playerID], () => { if (user.value && !user.value.must_enroll && may(user.value, 'players.read') && ['leaderboard', 'players'].includes(page.value)) void loadStaffPages() }, { immediate: true })
 async function login() {
   busy.value = true; error.value = ''; notice.value = ''
   try {
@@ -163,8 +169,9 @@ onMounted(async () => {
 
 <template>
   <div v-if="loading" class="initial-state" role="status"><Brand /></div>
-  <PublicWebfront v-else-if="publicPage" :signed-in="!!user" @search="searching = true" @enabled="publicEnabled = $event" @sign-in="showLogin" @administration="showAdmin" @theme="toggleTheme" />
+  <PublicWebfront v-else-if="publicPage" :signed-in="!!user" @search="searching = true" @enabled="publicEnabled = $event" @theme="toggleTheme" />
   <main v-else-if="!user" class="login-layout">
+    <template v-if="look.festive"><div class="login-garland"><FestiveArt :season="look.festive" kind="garland" /></div><FestiveDrift :season="look.festive" /></template>
     <div class="login-panel">
       <Brand />
       <div class="login-heading"><h1>{{ t('Welcome back') }}</h1><p class="muted">{{ t('Sign in to your {0} workspace.', siteName) }}</p></div>
@@ -178,7 +185,7 @@ onMounted(async () => {
         <button class="primary" :disabled="busy">{{ busy ? t('Signing in…') : t('Sign in') }}<Icon name="arrow" :size="16" /></button>
       </form>
       <button class="text-button" @click="withCode = !withCode; password = ''; second = ''; asksSecond = false; error = ''">{{ withCode ? t('Use my password') : t('Use a code from game chat') }}</button>
-      <button class="text-button" @click="showCommunity">← {{ t('Browse community') }}</button>
+      <a class="button text-button" href="#/servers">← {{ t('Browse community') }}</a>
       <p class="setup-help">First installation? Create your owner account:<br/><code>hiveops --setup-admin --username admin</code></p>
       <p class="setup-help">Forgotten password? On the HiveOps host, run:<br/><code>hiveops --reset-password --username admin</code></p>
       <div class="login-footer"><span>Modern game server administration.</span><button v-if="!look.lock_theme" class="icon-button" :aria-label="theme === 'dark' ? 'Use light theme' : 'Use dark theme'" @click="toggleTheme"><Icon :name="theme === 'dark' ? 'sun' : 'moon'" /></button></div>
@@ -189,23 +196,23 @@ onMounted(async () => {
     <aside ref="sidebarElement" class="sidebar" aria-label="Main navigation" :inert="isMobile && !mobileOpen" :aria-hidden="isMobile && !mobileOpen ? true : undefined">
       <div class="sidebar-brand"><Brand /></div>
       <nav>
-        <div v-for="group in menu" :key="group.label" class="nav-group"><span class="nav-group-label">{{ t(group.label) }}</span><button v-for="entry in group.entries" :key="entry.page" :class="{ active: page === entry.page }" :aria-current="page === entry.page ? 'page' : undefined" :title="t(entry.label)" @click="navigate(entry.page)"><Icon :name="entry.icon" /><span>{{ t(entry.label) }}</span><small v-if="count(entry.page)">{{ count(entry.page) }}</small></button></div>
+        <div v-for="group in menu" :key="group.label" class="nav-group"><span class="nav-group-label">{{ t(group.label) }}</span><a v-for="entry in group.entries" :key="entry.page" :href="adminURL({ page: entry.page })" :class="{ active: page === entry.page }" :aria-current="page === entry.page ? 'page' : undefined" :title="t(entry.label)" @click="mobileOpen = false"><Icon :name="entry.icon" /><span>{{ t(entry.label) }}</span><small v-if="count(entry.page)">{{ count(entry.page) }}</small></a></div>
       </nav>
-      <div class="sidebar-footer"><button class="text-button" @click="showCommunity">{{ t('Community webfront') }}</button><span>HiveSoftware</span><small>HiveOps {{ diagnostics?.version }}</small></div>
+      <div class="sidebar-footer"><a class="button text-button" href="#/servers">{{ t('Community webfront') }}</a><span>HiveSoftware</span><small>HiveOps {{ diagnostics?.version }}</small></div>
     </aside>
     <div class="main-column" :inert="isMobile && mobileOpen">
-      <header class="topbar"><button class="icon-button sidebar-toggle" aria-label="Toggle navigation" :aria-expanded="navigationExpanded" @click="toggleSidebar"><Icon name="menu" :size="18" /></button><span class="breadcrumb">{{ pageLabel }}</span><SearchButton v-if="canSearch" :label="t('Search…')" @open="searching = true" /><div class="account"><button v-if="may(user, 'alerts.read') && !user.must_enroll" class="icon-button bell" :aria-label="alerts ? `Alerts, ${alerts} new` : 'Alerts'" @click="navigate('alerts')"><Icon name="bell" :size="17" /><span v-if="alerts" aria-hidden="true">{{ alerts > 99 ? '99+' : alerts }}</span></button><button v-if="!look.lock_theme" class="icon-button" :aria-label="theme === 'dark' ? 'Use light theme' : 'Use dark theme'" @click="toggleTheme"><Icon :name="theme === 'dark' ? 'sun' : 'moon'" :size="17" /></button><details class="account-menu"><summary><span class="avatar">{{ initials }}</span><span>{{ user.username }}</span><Icon name="chevron" :size="16" /></summary><div class="account-dropdown"><span class="account-role">{{ user.role }}</span><button class="text-button" @click="navigate('account'); ($event.currentTarget as HTMLElement).closest('details')?.removeAttribute('open')">{{ t('My account') }}</button><button class="text-button" :disabled="busy" @click="logout"><Icon name="logout" :size="16" />{{ t('Sign out') }}</button></div></details></div></header>
+      <header class="topbar"><button class="icon-button sidebar-toggle" aria-label="Toggle navigation" :aria-expanded="navigationExpanded" @click="toggleSidebar"><Icon name="menu" :size="18" /></button><span class="breadcrumb">{{ pageLabel }}</span><SearchButton v-if="canSearch" :label="t('Search…')" @open="searching = true" /><div class="account"><a v-if="may(user, 'alerts.read') && !user.must_enroll" class="button icon-button bell" :href="adminURL({ page: 'alerts' })" :aria-label="alerts ? `Alerts, ${alerts} new` : 'Alerts'"><Icon name="bell" :size="17" /><span v-if="alerts" aria-hidden="true">{{ alerts > 99 ? '99+' : alerts }}</span></a><button v-if="!look.lock_theme" class="icon-button" :aria-label="theme === 'dark' ? 'Use light theme' : 'Use dark theme'" @click="toggleTheme"><Icon :name="theme === 'dark' ? 'sun' : 'moon'" :size="17" /></button><details class="account-menu"><summary><span class="avatar">{{ initials }}</span><span>{{ user.username }}</span><Icon name="chevron" :size="16" /></summary><div class="account-dropdown"><span class="account-role">{{ user.role }}</span><a class="button text-button" :href="adminURL({ page: 'account' })" @click="($event.currentTarget as HTMLElement).closest('details')?.removeAttribute('open')">{{ t('My account') }}</a><button class="text-button" :disabled="busy" @click="logout"><Icon name="logout" :size="16" />{{ t('Sign out') }}</button></div></details></div><FestiveArt v-if="look.festive" class="quiet" :season="look.festive" kind="garland" /></header>
       <main class="content" id="main-content">
         <p v-if="error" class="alert error" role="alert">{{ error }}</p>
-        <section v-if="!opened" class="panel"><h1>Page unavailable</h1><p class="muted">This section does not exist or your account cannot open it.</p><button @click="navigate('dashboard')">Open dashboard</button></section>
-        <Dashboard v-else-if="page === 'dashboard'" :permissions="user.permissions" :servers="servers" :states="states" :sources="sources" :summary="summary" :diagnostics="diagnostics" :activity="activity" :owner="user.role === 'owner'" @navigate="navigate" @error="showError" />
+        <section v-if="!opened" class="panel"><h1>Page unavailable</h1><p class="muted">This section does not exist or your account cannot open it.</p><a class="button" :href="adminURL({ page: 'dashboard' })">Open dashboard</a></section>
+        <Dashboard v-else-if="page === 'dashboard'" :permissions="user.permissions" :servers="servers" :states="states" :sources="sources" :summary="summary" :diagnostics="diagnostics" :activity="activity" :owner="user.role === 'owner'" @error="showError" />
         <ServerWorkspace v-else-if="page === 'servers'" :route="route" :servers="servers" :states="states" :sources="sources" :can-manage="canManage" :owner="user.role === 'owner'" :role="user.role" :permissions="user.permissions" :monitoring="diagnostics?.game_monitoring || false" @changed="reload" @navigate="serverRoute" @error="showError" />
-        <template v-else-if="page === 'players'"><PlayerProfile v-if="route.playerID" :key="route.playerID" :player-i-d="route.playerID" :tab="route.tab" :permissions="user.permissions" :role="user.role" :servers="servers" @error="showError" /><KeepAlive><PlayerDirectory v-if="!route.playerID" :text="route.search" :permissions="user.permissions" :role="user.role" :servers="servers" @error="showError" /></KeepAlive></template>
-        <Leaderboard v-else-if="page === 'leaderboard'" @error="showError" />
+        <template v-else-if="page === 'players'"><PlayerProfile v-if="route.playerID" :key="route.playerID" :player-i-d="route.playerID" :tab="route.tab" :part="route.part" :permissions="user.permissions" :role="user.role" :servers="servers" @error="showError" /><KeepAlive><PlayerDirectory v-if="!route.playerID" :text="route.search" :permissions="user.permissions" :role="user.role" :servers="servers" @error="showError" /></KeepAlive></template>
+        <BoardPage v-else-if="page === 'leaderboard'" @error="showError" />
         <template v-else-if="page === 'activity'"><div class="page-heading hero"><span class="hero-icon"><Icon name="activity" :size="24" /></span><div><h1>Live activity</h1><p class="muted">The latest 100 lines from the game logs of your servers.</p></div><button class="heading-action" :disabled="busy" @click="reload">Refresh</button></div><section class="panel"><div class="panel-heading"><h2>Latest events</h2><span class="live-indicator" :class="{ warning: streamState !== 'live' }"><span></span>{{ streamState === 'live' ? 'Live stream connected' : 'Reconnecting · periodic refresh active' }}</span></div><EventList :events="activity" details /><p class="table-note">Times are when HiveOps read the line, so imported old logs show the import time. Typed commands are not quoted here.</p></section></template>
         <ChatSearch v-else-if="page === 'chat'" :text="route.search" :message="route.message" :servers="servers" @error="showError" />
         <StaffList v-else-if="page === 'team'" @error="showError" />
-        <SiteSettings v-else-if="page === 'site'" :two-factor="user.two_factor" @error="showError" />
+        <SiteSettings v-else-if="page === 'site'" :part="route.part" :two-factor="user.two_factor" @error="showError" />
         <Staff v-else-if="page === 'staff' && user.role === 'owner'" />
         <ChatCommands v-else-if="page === 'commands'" :owner="user.role === 'owner'" :servers="servers" @error="showError" />
         <Reports v-else-if="page === 'reports'" :servers="servers" @error="showError" />

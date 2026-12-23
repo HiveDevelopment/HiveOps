@@ -125,7 +125,7 @@ func contract(t *testing.T, ctx context.Context, d *disposableDB) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.CommandContext(ctx, "go", "test", "./internal/database", "-run", "^TestProviderContract$", "-count=1", "-v")
+	cmd := exec.CommandContext(ctx, "go", "test", "-p", "1", "./internal/database", "-run", "^TestProviderContract$", "-count=1", "-v")
 	cmd.Dir = root
 	for _, value := range os.Environ() {
 		if !strings.HasPrefix(strings.ToUpper(value), "HIVEOPS_") {
@@ -140,7 +140,8 @@ func contract(t *testing.T, ctx context.Context, d *disposableDB) {
 		t.Log(sanitized)
 		t.Fatal("real provider contract failed")
 	}
-	if !strings.Contains(string(output), "--- PASS: TestProviderContract/"+d.provider+" ") {
+	// The second package adds its own servers to what the first one leaves.
+	if strings.Count(string(output), "--- PASS: TestProviderContract/"+d.provider+" ") != 2 {
 		t.Fatal("provider contract did not execute")
 	}
 }

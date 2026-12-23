@@ -6,6 +6,7 @@ import { roleName } from './labels'
 import { t } from './lang'
 import { menuFor, serverSections } from './navigation'
 import { penaltyLabels } from './penalties'
+import { siteParts } from './siteParts'
 
 /** One row. It opens a link, or runs an action that the app carries out. */
 export interface Item { key: string; group: string; label: string; detail?: string; icon: string; href?: string; action?: Action }
@@ -55,6 +56,7 @@ export function pageItems(c: Context, query: string): Item[] {
   ], query, 'Pages')
   return pick([
     ...menuFor(c.user).flatMap(g => g.entries).map(e => ({ key: e.page, label: e.label, icon: e.icon, words: e.words, href: adminURL({ page: e.page }) })),
+    ...(c.user.role === 'owner' && !c.user.must_enroll ? siteParts.map(p => ({ key: `site:${p.label}`, label: p.label, icon: 'settings', words: `website settings ${p.words}`, href: adminURL({ page: 'site', part: p.id }), onlyTyped: true })) : []),
     { key: 'account', label: 'My account', icon: 'settings', href: adminURL({ page: 'account' }), words: 'password two-factor api keys picture profile' },
     ...(c.onPublic ? [] : [{ key: 'community', label: 'Community webfront', icon: 'server', href: '#/servers', words: 'public website' }]),
   ], query, 'Pages')

@@ -22,7 +22,7 @@ import (
 )
 
 // Version is the script version this HiveOps works with.
-const Version = "2"
+const Version = "3"
 
 const (
 	ActionRecord = "record"

@@ -22,7 +22,7 @@ func TestProviderContract(t *testing.T) {
 			}
 			defer s.DB.Close()
 			ctx := context.Background()
-			for _, table := range []string{"player_map_stats", "player_match_stats", "player_killstreak_stats", "player_hit_stats", "player_weapon_stats", "player_stats", "stat_sources", "stats_streams", "plugin_servers", "plugin_settings", "site_settings", "account_security", "api_keys", "player_tags", "tags", "player_pictures", "message_settings", "message_servers", "offline_messages", "alert_dismissals", "server_alerts", "announcements", "discord_channels", "protection_settings", "protection_servers", "player_notes", "player_addresses", "address_bans", "player_exemptions", "penalty_links", "protection_events", "chat_settings", "chat_servers", "player_ranks", "account_players", "player_reports", "chat_commands", "penalty_deliveries", "player_penalties", "server_moderators", "player_match_presence", "player_sessions", "player_session_live_sources", "player_session_sources", "server_publication", "player_observations", "server_access", "population_maps", "roster_subscriptions", "match_counts", "current_matches", "community_activity", "server_population", "rcon_settings", "rcon_commands", "event_outbox", "player_aliases", "players", "log_streams", "events", "ingestion_sources", "sessions", "audit_log", "game_servers", "users"} {
+			for _, table := range []string{"plugin_files", "plugin_schema", "imported_player_stats", "imported_stat_servers", "imported_chat", "imported_servers", "imported_players", "player_map_stats", "player_match_stats", "player_killstreak_stats", "player_hit_stats", "player_weapon_stats", "player_stats", "stat_sources", "stats_streams", "plugin_servers", "plugin_settings", "site_images", "site_settings", "account_security", "api_keys", "player_tags", "tags", "player_pictures", "message_settings", "message_servers", "offline_messages", "alert_dismissals", "server_alerts", "announcements", "discord_channels", "protection_settings", "protection_servers", "player_notes", "player_addresses", "address_bans", "player_exemptions", "penalty_links", "protection_events", "chat_settings", "chat_servers", "player_ranks", "account_players", "player_reports", "chat_commands", "penalty_deliveries", "player_penalties", "server_moderators", "player_match_presence", "player_sessions", "player_session_live_sources", "player_session_sources", "server_publication", "player_observations", "server_access", "population_maps", "roster_subscriptions", "match_counts", "current_matches", "community_activity", "server_population", "rcon_settings", "rcon_commands", "event_outbox", "player_aliases", "players", "log_streams", "events", "ingestion_sources", "sessions", "audit_log", "game_servers", "users"} {
 				if _, err := s.DB.ExecContext(ctx, "DELETE FROM "+table); err != nil {
 					t.Fatal(err)
 				}
@@ -262,7 +262,7 @@ func TestProviderContract(t *testing.T) {
 			if list, err := s.PublicServers(ctx); err != nil || len(list) != 1 || !list[0].Join {
 				t.Fatal("public server contract", list, err)
 			}
-			if list, err := s.PublicPlayers(ctx, "%café%"); err != nil || len(list) != 1 || list[0].Observations != 1 {
+			if list, err := s.PublicPlayers(ctx, "café"); err != nil || len(list) != 1 || list[0].Observations != 1 {
 				t.Fatal("public player contract", list, err)
 			}
 			if p, err := s.PublicPlayer(ctx, projected.Items[0].ID); err != nil || p.Observations != 1 {
@@ -271,16 +271,16 @@ func TestProviderContract(t *testing.T) {
 			if page, err := s.PublicServerPage(ctx, 1, 1); err != nil || page.Total != 1 || len(page.Items) != 1 || page.HasNext {
 				t.Fatal("public server page contract", page, err)
 			}
-			if page, err := s.PublicPlayerPage(ctx, "%café%", 1, 1); err != nil || page.Total != 1 || len(page.Items) != 1 || page.HasNext {
+			if page, err := s.PublicPlayerPage(ctx, "café", 1, 1); err != nil || page.Total != 1 || len(page.Items) != 1 || page.HasNext {
 				t.Fatal("public player page contract", page, err)
 			}
-			if page, err := s.PublicPlayerPage(ctx, "%café%", 2, 1); err != nil || page.Total != 1 || len(page.Items) != 0 || page.HasNext {
+			if page, err := s.PublicPlayerPage(ctx, "café", 2, 1); err != nil || page.Total != 1 || len(page.Items) != 0 || page.HasNext {
 				t.Fatal("empty public page contract", page, err)
 			}
 			if err := s.ReplacePublication(ctx, "test-owner", "first", Publication{}); err != nil {
 				t.Fatal(err)
 			}
-			if list, err := s.PublicPlayers(ctx, "%"); err != nil || len(list) != 0 {
+			if list, err := s.PublicPlayers(ctx, ""); err != nil || len(list) != 0 {
 				t.Fatal("hidden public profiles", list, err)
 			}
 			checkSessionContract(t, s)
@@ -293,6 +293,7 @@ func TestProviderContract(t *testing.T) {
 			checkPluginContract(t, s)
 			checkPaletteContract(t, s)
 			checkStatsContract(t, s)
+			checkImportContract(t, s)
 			if err := s.ReplaceServerAccess(ctx, "test-owner", "scoped-staff", nil); err != nil {
 				t.Fatal(err)
 			}

@@ -41,6 +41,9 @@
 # Private working notes, kept on disk only
 /docs/
 
+# Plugins that are not part of HiveOps, kept on disk only
+/private/
+
 # Downloaded reference source
 /.research/
 

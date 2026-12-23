@@ -23,9 +23,24 @@ type Store struct {
 	DB       *sql.DB
 	Provider string
 	rules    atomic.Pointer[Rules]
+	// Both are nil unless CacheStats was called.
+	boards    *memoryCache[statBoard]
+	directory *memoryCache[[]PublicPlayer]
 }
 
 func Open(ctx context.Context, c config.Config) (*Store, error) {
+	s, err := connect(ctx, c)
+	if err != nil {
+		return nil, err
+	}
+	if err = s.migrate(ctx); err != nil {
+		s.DB.Close()
+		return nil, err
+	}
+	return s, nil
+}
+
+func connect(ctx context.Context, c config.Config) (*Store, error) {
 	driver, dsn := c.Provider, c.DSN
 	switch c.Provider {
 	case "sqlite":
@@ -48,6 +63,11 @@ func Open(ctx context.Context, c config.Config) (*Store, error) {
 		q.Add("_pragma", "busy_timeout(5000)")
 		q.Add("_pragma", "foreign_keys(1)")
 		q.Add("_pragma", "journal_mode(WAL)")
+		// 64 MiB, because the directory reads every observation; the usual 2 MiB halve its speed.
+		q.Add("_pragma", "cache_size(-65536)")
+		// Plugins have a connection of their own. A transaction that writes waits for
+		// its turn at the start, because it can no longer wait once it has read.
+		q.Set("_txlock", "immediate")
 		u.RawQuery = q.Encode()
 		dsn = u.String()
 	case "postgresql":
@@ -82,10 +102,6 @@ func Open(ctx context.Context, c config.Config) (*Store, error) {
 		return nil, errors.New("database connection failed; verify database availability and credentials")
 	}
 	s := &Store{DB: db, Provider: c.Provider}
-	if err = s.migrate(ctx); err != nil {
-		db.Close()
-		return nil, err
-	}
 	return s, nil
 }
 
@@ -224,6 +240,31 @@ func (s *Store) migrate(ctx context.Context) error {
 	}
 	if version < 19 {
 		if err := s.migrateStats(ctx); err != nil {
+			return err
+		}
+	}
+	if version < 20 {
+		if err := s.migrateImportedChat(ctx); err != nil {
+			return err
+		}
+	}
+	if version < 21 {
+		if err := s.migrateImportedStats(ctx); err != nil {
+			return err
+		}
+	}
+	if version < 22 {
+		if err := s.migrateSiteImages(ctx); err != nil {
+			return err
+		}
+	}
+	if version < 23 {
+		if err := s.skipMigration(ctx, 23); err != nil {
+			return err
+		}
+	}
+	if version < 24 {
+		if err := s.migratePluginFiles(ctx); err != nil {
 			return err
 		}
 	}

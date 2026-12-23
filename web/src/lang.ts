@@ -11,6 +11,9 @@ export function chooseLanguage(fromSite: string) {
   const saved = localStorage.getItem('hiveops-language'); own.value = known(saved) ? saved : ''
   apply()
 }
+/** For the pages of a plugin, which have a copy of this and follow HiveOps. */
+export function useLanguage(code: string) { if (known(code)) own.value = code }
+export function addTexts(texts: Record<string, Record<string, string>>) { for (const [code, list] of Object.entries(texts)) locales[code] = { ...list, ...locales[code] } }
 export function setLanguage(code: string) { if (!known(code)) return; own.value = code; localStorage.setItem('hiveops-language', code); apply() }
 export function translate(code: string, english: string, values: (string | number)[] = []) {
   return (locales[code]?.[english] ?? english).replace(/\{(\d)\}/g, (_, i: string) => String(values[Number(i)] ?? ''))

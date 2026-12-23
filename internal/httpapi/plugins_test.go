@@ -60,7 +60,7 @@ func TestPluginEndpointsAndHelpEnforceAccess(t *testing.T) {
 	if err = commands.Save(ctx, "owner", document); err != nil {
 		t.Fatal(err)
 	}
-	plugins, err := plugin.New(ctx, s, false, log, commands.Reserved)
+	plugins, err := plugin.New(ctx, s, cfg, log, commands.Reserved)
 	if err != nil {
 		t.Fatal(err)
 	}

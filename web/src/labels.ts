@@ -27,9 +27,9 @@ const audit: Record<string, string> = {
   'protection.settings': 'Changed protection settings', 'protection.range.ban': 'Banned an address range', 'protection.range.lift': 'Lifted an address range ban',
   'protection.link.allow': 'Unlinked a player from banned players', 'protection.link.disallow': 'Removed a banned-player exception', 'protection.vpn.allow': 'Allowed a player to use a VPN', 'protection.vpn.disallow': 'Removed a VPN exception', 'protection.cheat.allow': 'Stopped checking a player for cheats', 'protection.cheat.disallow': 'Started checking a player for cheats again',
   'chat.settings': 'Changed chat command settings', 'chat.restart': 'Restarted HiveOps from chat', 'chat.quit': 'Stopped HiveOps from chat', 'chat.rcon': 'Ran a console command from chat',
-  'script.settings': 'Changed game script settings', 'plugin.settings': 'Changed plugin settings', 'messages.settings': 'Changed message settings', 'message.offline': 'Left a message for an offline player',
+  'script.settings': 'Changed game script settings', 'plugin.settings': 'Changed plugin settings', 'plugin.approve': 'Approved a plugin file', 'plugin.remove': 'Removed a plugin', 'messages.settings': 'Changed message settings', 'message.offline': 'Left a message for an offline player',
   'announcement.create': 'Created an announcement', 'announcement.update': 'Changed an announcement', 'announcement.delete': 'Deleted an announcement', 'discord.channel.add': 'Added a Discord channel', 'discord.channel.delete': 'Removed a Discord channel',
-  'site.settings': 'Changed website settings', 'host.settings': 'Changed the settings file', 'host.restart': 'Restarted HiveOps',
+  'import.iw4madmin': 'Imported IW4MAdmin data', 'site.settings': 'Changed website settings', 'site.logo': 'Changed the website logo', 'host.settings': 'Changed the settings file', 'host.restart': 'Restarted HiveOps',
 }
 export function auditLabel(action: string): string {
   if (audit[action]) return audit[action]!

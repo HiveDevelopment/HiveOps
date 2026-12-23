@@ -17,7 +17,7 @@ import (
 	"github.com/HiveSoftware/HiveOps/internal/security"
 )
 
-const CurrentSchemaVersion = 19
+const CurrentSchemaVersion = 24
 const maxBackupBytes int64 = 1 << 40
 
 type BackupManifest struct {
@@ -47,6 +47,11 @@ var backupTables = [][]string{nil,
 	{"script_settings", "script_servers", "cheat_detections"},
 	{"plugin_settings", "plugin_servers"},
 	{"stats_streams", "stat_sources", "player_stats", "player_weapon_stats", "player_hit_stats", "player_killstreak_stats", "player_match_stats", "player_map_stats", "stat_progress"},
+	{"imported_players", "imported_servers", "imported_chat"},
+	{"imported_stat_servers", "imported_player_stats"},
+	{"site_images"},
+	{}, // a preview version kept plugin tables here; see skipMigration
+	{"plugin_files", "plugin_schema"},
 }
 
 func readonlySQLite(ctx context.Context, path string, immutable bool) (*sql.DB, error) {

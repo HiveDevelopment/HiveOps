@@ -1,6 +1,7 @@
 package database
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"errors"
@@ -219,7 +220,7 @@ func checkSiteContract(t *testing.T, s *Store) {
 	if _, err = s.CommunityActivity(ctx, "site-a", true); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = s.PublicPlayers(ctx, "%"); err != nil {
+	if _, err = s.PublicPlayers(ctx, ""); err != nil {
 		t.Fatal(err)
 	}
 	s.SetRules(Rules{})
@@ -359,5 +360,21 @@ func checkSiteContract(t *testing.T, s *Store) {
 	must(s.ChangePassword(ctx, user, "x", "y", user, "auth.password.change"))
 	if keys, err = s.APIKeys(ctx, user); err != nil || len(keys) != 0 {
 		t.Fatal("keys survived a password change", keys, err)
+	}
+
+	// Larger than a plain MySQL TEXT column holds.
+	logo := bytes.Repeat([]byte{0, 1, 254, 255}, 1<<18)
+	if err = s.SaveSiteImage(ctx, staff["admin"].ID, "logo", logo); !errors.Is(err, ErrAccessDenied) {
+		t.Fatal("logo changed without permission", err)
+	}
+	for _, data := range [][]byte{{1}, logo} {
+		must(s.SaveSiteImage(ctx, owner.ID, "logo", data))
+		if v, err := s.SiteImages(ctx); err != nil || len(v) != 1 || !bytes.Equal(v["logo"], data) {
+			t.Fatal("logo", len(v["logo"]), err)
+		}
+	}
+	must(s.SaveSiteImage(ctx, owner.ID, "logo", nil))
+	if v, err := s.SiteImages(ctx); err != nil || len(v) != 0 {
+		t.Fatal("logo kept", err)
 	}
 }

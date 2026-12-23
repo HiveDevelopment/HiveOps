@@ -75,17 +75,9 @@ const (
 	LeaderboardMinShots = 100
 )
 
-var leaderboardSorts = map[string][2]string{
-	"kills":    {"0", "kills"},
-	"deaths":   {"0", "deaths"},
-	"kd":       {"CASE WHEN kills<10 THEN 1 ELSE 0 END", "kills*100000.0/CASE WHEN deaths>0 THEN deaths ELSE 1 END"},
-	"streak":   {"0", "best_streak"},
-	"wins":     {"CASE WHEN wins+losses+draws>0 THEN 0 ELSE 1 END", "wins"},
-	"losses":   {"CASE WHEN wins+losses+draws>0 THEN 0 ELSE 1 END", "losses"},
-	"accuracy": {"CASE WHEN shots>=100 THEN 0 WHEN shots>0 THEN 1 ELSE 2 END", "shot_hits*100000.0/CASE WHEN shots>0 THEN shots ELSE 1 END"},
-}
+var leaderboardSorts = []string{"kills", "deaths", "kd", "streak", "wins", "losses", "accuracy"}
 
-func LeaderboardSort(v string) bool { _, ok := leaderboardSorts[v]; return ok }
+func LeaderboardSort(v string) bool { return slices.Contains(leaderboardSorts, v) }
 
 const statSums = `SUM(t.kills) AS kills,SUM(t.deaths) AS deaths,MAX(t.best_streak) AS best_streak,SUM(t.wins) AS wins,SUM(t.losses) AS losses,SUM(t.draws) AS draws,SUM(t.matches) AS matches,SUM(t.shots) AS shots,SUM(t.shot_hits) AS shot_hits`
 
@@ -96,49 +88,34 @@ func (s *Store) Leaderboard(ctx context.Context, scope StatScope, sort string, a
 	if err != nil {
 		return p, err
 	}
-	order, ok := leaderboardSorts[sort]
-	if !ok {
+	if !LeaderboardSort(sort) {
 		return p, errors.New("invalid leaderboard order")
 	}
 	if err = s.statsReady(ctx); err != nil {
 		return p, err
 	}
-	direction := " DESC"
-	if ascending {
-		direction = " ASC"
-	}
-	where, args := s.statWhere(scope, "t")
-	match := ""
-	search = strings.ToLower(strings.TrimSpace(search))
-	if search != "" {
-		match = ` WHERE LOWER(name) LIKE ? ESCAPE '!'`
-		args = append(args, "%"+strings.NewReplacer("!", "!!", "%", "!%", "_", "!_").Replace(search)+"%")
-	}
-	args = append(args, size, (page-1)*size)
-	rows, err := s.DB.QueryContext(ctx, s.Bind(`WITH visible AS (SELECT t.*,ROW_NUMBER() OVER (PARTITION BY t.player_id ORDER BY t.last_at DESC,t.server_id) AS newest FROM player_stats t WHERE `+where+s.withoutBots("t.guid")+`),`+
-		`totals AS (SELECT t.player_id,MAX(CASE WHEN t.newest=1 THEN CASE WHEN t.name=t.guid THEN 'Unnamed player' ELSE t.name END END) AS name,`+statSums+`,MAX(t.last_at) AS last_at FROM visible t GROUP BY t.player_id),`+
-		`ranked AS (SELECT totals.*,ROW_NUMBER() OVER (ORDER BY `+order[0]+`,`+order[1]+direction+`,kills DESC,deaths,player_id) AS place FROM totals),`+
-		`found AS (SELECT * FROM ranked`+match+`),selected AS (SELECT * FROM found ORDER BY place LIMIT ? OFFSET ?) `+
-		`SELECT c.n,x.place,x.player_id,x.name,x.kills,x.deaths,x.best_streak,x.wins,x.losses,x.draws,x.matches,x.shots,x.shot_hits,x.last_at FROM (SELECT COUNT(*) AS n FROM found) c LEFT JOIN selected x ON 1=1 ORDER BY x.place`), args...)
+	servers, err := s.statServers(ctx, scope)
 	if err != nil {
 		return p, err
 	}
-	defer rows.Close()
-	for rows.Next() {
-		var id, name sql.NullString
-		var n [11]sql.NullInt64
-		if err := rows.Scan(&p.Total, &n[0], &id, &name, &n[1], &n[2], &n[3], &n[4], &n[5], &n[6], &n[7], &n[8], &n[9], &n[10]); err != nil {
-			return p, err
-		}
-		if !id.Valid {
+	b, err := s.board(ctx, servers)
+	if err != nil {
+		return p, err
+	}
+	o, from := b.order(sort, ascending), int64(page-1)*int64(size)
+	search = strings.ToLower(strings.TrimSpace(search))
+	for place, i := range o.byPlace {
+		t := &b.players[i]
+		if search != "" && !strings.Contains(strings.ToLower(t.name), search) {
 			continue
 		}
-		v := LeaderboardRow{Rank: n[0].Int64, ID: id.String, Name: name.String, LastAt: n[10].Int64, StatTotals: StatTotals{Kills: n[1].Int64, Deaths: n[2].Int64, BestStreak: n[3].Int64, Matches: n[7].Int64, shots: n[8].Int64, shotHits: n[9].Int64}}
-		v.finish(n[4].Int64, n[5].Int64, n[6].Int64)
-		v.Qualified = (sort != "kd" || v.Kills >= LeaderboardMinKills) && (sort != "accuracy" || v.shots >= LeaderboardMinShots)
-		p.Items = append(p.Items, v)
+		if p.Total++; p.Total <= from || p.Total > from+int64(size) {
+			continue
+		}
+		p.Items = append(p.Items, LeaderboardRow{Rank: int64(place + 1), ID: t.id, Name: t.name, StatTotals: t.StatTotals, LastAt: t.lastAt,
+			Qualified: (sort != "kd" || t.Kills >= LeaderboardMinKills) && (sort != "accuracy" || t.shots >= LeaderboardMinShots)})
 	}
-	return finishDirectoryPage(p), rows.Err()
+	return finishDirectoryPage(p), nil
 }
 
 // PlayerRank is a place on the leaderboard among everybody the viewer may see.
@@ -151,34 +128,25 @@ var rankedSorts = []string{"kills", "kd", "streak", "wins", "accuracy"}
 
 // ranks uses the order of the leaderboard, so both show the same place. Figures
 // that are missing, zero or below the minimum have none.
-func (s *Store) ranks(ctx context.Context, tx *sql.Tx, scope StatScope, player string, v *PlayerStats) error {
-	where, args := s.statWhere(scope, "t")
-	places := ""
-	for i, sort := range rankedSorts {
-		order := leaderboardSorts[sort]
-		places += `,ROW_NUMBER() OVER (ORDER BY ` + order[0] + `,` + order[1] + ` DESC,kills DESC,deaths,player_id) AS place_` + rankedSorts[i]
+func (b *statBoard) ranks(player string, v *PlayerStats) {
+	at, found := b.index[player]
+	if !found {
+		return // first seen since the board was made
 	}
-	var n [5]int64
-	err := tx.QueryRowContext(ctx, s.Bind(`WITH totals AS (SELECT t.player_id,`+statSums+` FROM player_stats t WHERE `+where+s.withoutBots("t.guid")+` GROUP BY t.player_id),`+
-		`ranked AS (SELECT player_id,COUNT(*) OVER () AS everybody`+places+` FROM totals) SELECT everybody,place_kills,place_kd,place_streak,place_wins,place_accuracy FROM ranked WHERE player_id=?`), append(args, player)...).
-		Scan(&v.Players, &n[0], &n[1], &n[2], &n[3], &n[4])
-	if err != nil {
-		return err
-	}
+	v.Players = int64(len(b.players))
 	shown := []bool{v.Kills > 0, v.Kills >= LeaderboardMinKills, v.BestStreak > 0, v.Wins != nil && *v.Wins > 0, v.shots >= LeaderboardMinShots && v.shotHits > 0}
 	for i, sort := range rankedSorts {
 		if shown[i] {
-			v.Ranks = append(v.Ranks, PlayerRank{sort, n[i]})
+			v.Ranks = append(v.Ranks, PlayerRank{sort, int64(b.order(sort, false).place[at])})
 		}
 	}
-	return nil
 }
 
 type WeaponStat struct {
 	Weapon    string   `json:"weapon"`
 	Kills     int64    `json:"kills"`
 	KilledBy  int64    `json:"killed_by"`
-	Headshots int64    `json:"headshots"`
+	Headshots *int64   `json:"headshots"` // nil when a source did not tell
 	Hits      int64    `json:"hits"`
 	Damage    int64    `json:"damage"`
 	Shots     *int64   `json:"shots"`
@@ -241,11 +209,22 @@ type PlayerStats struct {
 	Recent      []MatchStat      `json:"recent"`
 	Players     int64            `json:"players"`
 	Ranks       []PlayerRank     `json:"ranks"`
+	// ImportedUntil is when IW4MAdmin stopped counting, if it counted at all.
+	ImportedUntil int64 `json:"imported_until,omitempty"`
 }
 
 func (s *Store) PlayerStats(ctx context.Context, scope StatScope, player string) (PlayerStats, error) {
 	v := PlayerStats{Servers: []StatServer{}, Weapons: []WeaponStat{}, Locations: []HitStat{}, Killstreaks: []KillstreakStat{}, Maps: []MapStat{}, Recent: []MatchStat{}, Ranks: []PlayerRank{}}
 	if err := s.statsReady(ctx); err != nil {
+		return v, err
+	}
+	// SQLite has one connection, so everybody's totals come before the transaction.
+	servers, err := s.statServers(ctx, scope)
+	if err != nil {
+		return v, err
+	}
+	board, err := s.board(ctx, servers)
+	if err != nil {
 		return v, err
 	}
 	tx, err := s.DB.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
@@ -261,14 +240,14 @@ func (s *Store) PlayerStats(ctx context.Context, scope StatScope, player string)
 	for i := range n {
 		into = append(into, &n[i])
 	}
-	if err = tx.QueryRowContext(ctx, s.Bind(`SELECT COUNT(*),`+statSums+`,SUM(t.suicides),SUM(t.headshots),SUM(t.melee),SUM(t.damage),SUM(t.hits),MIN(t.first_at) FROM player_stats t WHERE `+where+s.withoutBots("t.guid")), args...).Scan(into...); err != nil {
+	if err = tx.QueryRowContext(ctx, s.Bind(`SELECT COUNT(*),`+statSums+`,SUM(t.suicides),SUM(t.headshots),SUM(t.melee),SUM(t.damage),SUM(t.hits),MIN(t.first_at) FROM `+allStats+` t WHERE `+where+s.withoutBots("t.guid")), args...).Scan(into...); err != nil {
 		return v, err
 	}
 	// Every server with figures stays on offer while one of them is chosen.
 	all := scope
 	all.ServerID = ""
 	allWhere, allArgs := s.statWhere(all, "t")
-	err = statRows(ctx, tx, s.Bind(`SELECT g.id,g.name FROM player_stats t JOIN game_servers g ON g.id=t.server_id WHERE `+allWhere+s.withoutBots("t.guid")+` AND t.player_id=? ORDER BY g.name,g.id LIMIT 200`), append(allArgs, player), func(row rowScanner) error {
+	err = statRows(ctx, tx, s.Bind(`SELECT DISTINCT g.id,g.name FROM `+allStats+` t JOIN game_servers g ON g.id=t.server_id WHERE `+allWhere+s.withoutBots("t.guid")+` AND t.player_id=? ORDER BY g.name,g.id LIMIT 200`), append(allArgs, player), func(row rowScanner) error {
 		var r StatServer
 		defer func() { v.Servers = append(v.Servers, r) }()
 		return row.Scan(&r.ID, &r.Name)
@@ -283,16 +262,15 @@ func (s *Store) PlayerStats(ctx context.Context, scope StatScope, player string)
 	if v.shots > 0 {
 		v.Shots = &v.shots
 	}
-	if err = tx.QueryRowContext(ctx, s.Bind(`SELECT MAX(t.last_at) FROM player_stats t WHERE `+where), args...).Scan(&v.LastAt); err != nil {
+	if err = tx.QueryRowContext(ctx, s.Bind(`SELECT MAX(t.last_at) FROM `+allStats+` t WHERE `+where), args...).Scan(&v.LastAt); err != nil {
 		return v, err
 	}
-	if err = s.ranks(ctx, tx, scope, player, &v); err != nil {
-		return v, err
-	}
+	board.ranks(player, &v)
 	err = statRows(ctx, tx, s.Bind(`SELECT t.weapon,SUM(t.kills),SUM(t.killed_by),SUM(t.headshots),SUM(t.hits),SUM(t.damage),SUM(t.shots),SUM(t.shot_hits) FROM player_weapon_stats t WHERE `+where+` GROUP BY t.weapon ORDER BY SUM(t.kills) DESC,SUM(t.hits) DESC,t.weapon LIMIT 500`), args, func(row rowScanner) error {
 		var r WeaponStat
-		var shots, hits int64
-		err := row.Scan(&r.Weapon, &r.Kills, &r.KilledBy, &r.Headshots, &r.Hits, &r.Damage, &shots, &hits)
+		var shots, hits, headshots int64
+		err := row.Scan(&r.Weapon, &r.Kills, &r.KilledBy, &headshots, &r.Hits, &r.Damage, &shots, &hits)
+		r.Headshots = &headshots
 		if shots > 0 {
 			r.Shots = &shots
 		}
@@ -310,6 +288,9 @@ func (s *Store) PlayerStats(ctx context.Context, scope StatScope, player string)
 		return err
 	})
 	if err != nil {
+		return v, err
+	}
+	if err = s.addImported(ctx, tx, where, args, &v); err != nil {
 		return v, err
 	}
 	err = statRows(ctx, tx, s.Bind(`SELECT t.streak,SUM(t.used) FROM player_killstreak_stats t WHERE `+where+` GROUP BY t.streak ORDER BY SUM(t.used) DESC,t.streak LIMIT 64`), args, func(row rowScanner) error {
@@ -394,22 +375,23 @@ func (s *Store) StatOverview(ctx context.Context, scope StatScope) (StatOverview
 	v := StatOverview{Servers: []StatServer{}}
 	server := scope.ServerID
 	scope.ServerID = ""
-	where, args := s.statWhere(scope, "t")
-	rows, err := s.DB.QueryContext(ctx, s.Bind(`SELECT g.id,g.name,MAX(t.wins+t.losses+t.draws),MAX(t.shots) FROM player_stats t JOIN game_servers g ON g.id=t.server_id WHERE `+where+s.withoutBots("t.guid")+` GROUP BY g.id,g.name ORDER BY g.name,g.id LIMIT 1000`), args...)
+	servers, err := s.statServers(ctx, scope)
 	if err != nil {
 		return v, err
 	}
-	defer rows.Close()
-	for rows.Next() {
-		var r StatServer
-		var results, shots int64
-		if err := rows.Scan(&r.ID, &r.Name, &results, &shots); err != nil {
-			return v, err
+	b, err := s.board(ctx, servers)
+	if err != nil {
+		return v, err
+	}
+	for _, r := range servers {
+		told, found := b.servers[r.ID]
+		if !found {
+			continue
 		}
 		v.Servers = append(v.Servers, r)
 		if server == "" || server == r.ID {
-			v.Results, v.Accuracy = v.Results || results > 0, v.Accuracy || shots > 0
+			v.Results, v.Accuracy = v.Results || told.results, v.Accuracy || told.shots
 		}
 	}
-	return v, rows.Err()
+	return v, nil
 }

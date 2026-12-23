@@ -3,6 +3,7 @@ package chat
 import (
 	"cmp"
 	"context"
+	"errors"
 	stdmaps "maps"
 	"slices"
 	"strings"
@@ -25,7 +26,11 @@ type Caller struct {
 	PlayerID, GUID, Name string
 	Rank                 int
 	Arguments            string
+	Prefix               string                      // what commands start with here
 	Tell                 func(lines ...string) error // at most six lines
+	// Find is the one player on this server that a number, an @identity or a part of
+	// a name means. Its error is an answer for the player.
+	Find func(term string) (id, name string, err error)
 }
 
 // Extras supplies the plugin commands and plugin names of one server.
@@ -36,6 +41,9 @@ type Extras interface {
 
 // Refuse is an error whose text the player reads; the command did nothing.
 func Refuse(text string) error { return refusal(text) }
+
+// Refused reports whether an error is an answer that the player reads.
+func Refused(err error) bool { var r refusal; return errors.As(err, &r) }
 
 // CommandWord reports whether a word can be the name of a command.
 func CommandWord(word string) bool { return commandWord.MatchString(word) }
@@ -61,7 +69,12 @@ func (s *Service) additions(c *compiled, server string) []*command {
 		list = append(list, &command{Name: v.Name, Rank: v.Rank, definition: &definition{
 			Origin: "plugin:" + v.Name, Default: v.Rank, Fixed: true, Syntax: v.Syntax, Text: v.Text, Broadcast: v.Broadcast, Private: v.Private,
 			Run: func(c *call) (string, error) {
-				err := v.Run(c.ctx, Caller{ServerID: c.serverID, ServerName: c.serverName, PlayerID: c.me.ID, GUID: c.me.GUID, Name: c.me.Name, Rank: c.me.Rank, Arguments: c.args, Tell: c.tell})
+				err := v.Run(c.ctx, Caller{ServerID: c.serverID, ServerName: c.serverName, PlayerID: c.me.ID, GUID: c.me.GUID, Name: c.me.Name, Rank: c.me.Rank, Arguments: c.args, Prefix: c.c.Prefix, Tell: c.tell, Find: func(term string) (string, string, error) {
+					other := *c
+					other.args = term
+					p, _, err := other.target(false)
+					return p.ID, p.Name, err
+				}})
 				return "Answered by a plugin", err
 			},
 		}})

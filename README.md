@@ -25,11 +25,11 @@ Implemented today:
 - Optional checks on joining and chatting players: IP address history, ban evasion, banned ranges, VPNs, names, reserved slots and a word filter, plus staff notes and ban announcements. All off until an owner enables them, and only recorded in shadow mode.
 - Timed, welcome, streak and offline messages, alerts for servers that are lost or look frozen, dated website announcements, an online staff board and optional Discord webhooks. Game messages and Discord are off until an owner sets them up, and shadow mode sends nothing to a game server.
 - Two-factor login, adjustable permissions for each role, a searchable audit log, an address allowlist, built-in HTTPS and read-only API keys.
-- Your own website name, colours and themes, an about page, server banners, four languages, player tags, chat search and a settings page.
+- Your own website name, logo, colours and themes, festive looks such as snow or Halloween, an about page, server banners, four languages, player tags, chat search and a settings page.
 - One search bar for the whole website, limited to what the reader's role and server grants allow; visitors find published players and servers.
 - A leaderboard and player statistics: kills, deaths, K/D, streaks, weapons, hit locations and personal bests from the game log; wins, losses and accuracy with the game script.
 - An optional script for IW4x servers with teleport and other in-game admin commands, a live radar, cheat detection and the log delay. Off until an owner enables it for a server, and never yet tried in the real game.
-- Optional plugins that come with HiveOps, starting with your own text commands such as `!discord`. Each is off until an owner turns it on for a server.
+- Optional plugins: your own text commands such as `!discord` come with HiveOps, and other plugins are added as a file that an owner approves. Each is off until an owner turns it on for a server.
 - Update scripts for Windows and Linux that check, back up and can put the old program back.
 - Authenticated live activity via bounded SSE streams, processing counters and collection diagnostics.
 - Public server/player pagination with shareable page/search URLs and profile return links; totals respect publication settings.
@@ -59,7 +59,7 @@ go build -o bin/hiveops.exe ./cmd/hiveops
 
 On Linux, build to `bin/hiveops` and run `./bin/hiveops`. Setup reads a 12–72-byte password with hidden terminal input and confirmation, or one line from redirected standard input. Setup refuses to run once any user exists. No default password is shipped.
 
-For file-based startup, copy [hiveops.example.json](hiveops.example.json) to your own configuration and use `--config <file>` for setup, recovery, imports and normal startup. `--check-config` validates settings and file references without opening a database. Shadow mode defaults to true with either configuration method.
+For file-based startup, copy [hiveops.example.json](hiveops.example.json) to `hiveops.json` in the folder you start HiveOps from. Setup, recovery, imports and normal startup all read it by themselves; `--config <file>` names another file, and environment settings win over both. `--check-config` validates settings and file references without opening a database. Shadow mode defaults to true with either configuration method.
 
 Forgotten the admin password? Run `./bin/hiveops.exe --reset-password --username admin` from the installation directory with the same database environment as the application. It prompts locally and signs that account out everywhere. Signed-in staff can use the username menu → **My account** to change their own password.
 
@@ -88,7 +88,7 @@ Copy a game log to a stable snapshot path, then use the server ID displayed bene
 
 The importer opens the source read-only. Repeating the command at the same path resumes from the last committed newline without duplicating records. A partial final line waits for a later run. Lines over 16 KiB stop the pending batch and leave its checkpoint unchanged. Unsupported lines are preserved as `Unparsed` events; source bytes are base64-encoded in each payload.
 
-Use immutable snapshots. A changed/truncated checkpoint is rejected. Continuous ingestion is configured separately through `HIVEOPS_LOG_SOURCES_FILE`. Moving a snapshot to a new path, or importing records that were also followed live, can duplicate logical observations. Historical wall-clock reconstruction and IW4MAdmin/plugin database migration remain pending.
+Use immutable snapshots. A changed/truncated checkpoint is rejected. Continuous ingestion is configured separately through `HIVEOPS_LOG_SOURCES_FILE`. Moving a snapshot to a new path, or importing records that were also followed live, can duplicate logical observations. Historical wall-clock reconstruction and import of IW4MAdmin plugin databases remain pending. To import IW4MAdmin itself, run `hiveops --import-iw4madmin <copied Database folder>`; it only shows a preview until you add `--apply`.
 
 ## Follow live logs
 

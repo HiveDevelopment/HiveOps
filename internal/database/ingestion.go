@@ -76,7 +76,7 @@ func (s *Store) AppendEvents(ctx context.Context, old, next Checkpoint, events [
 	return tx.Commit()
 }
 func (s *Store) Events(ctx context.Context, serverID string) ([]Event, error) {
-	rows, err := s.DB.QueryContext(ctx, s.Bind(`SELECT id,server_id,source_id,position,kind,payload,ingested_at FROM events WHERE server_id=? AND kind NOT IN ('ScriptReport','StatsStreamReset') ORDER BY ingested_at DESC,source_id DESC,position DESC LIMIT 100`), serverID)
+	rows, err := s.DB.QueryContext(ctx, s.Bind(`SELECT id,server_id,source_id,position,kind,payload,ingested_at FROM events WHERE server_id=? AND kind NOT IN ('ScriptReport','StatsStreamReset','ImportedPlayerName') ORDER BY ingested_at DESC,source_id DESC,position DESC LIMIT 100`), serverID)
 	if err != nil {
 		return nil, err
 	}

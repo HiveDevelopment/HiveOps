@@ -7,12 +7,15 @@ import (
 	"unicode"
 )
 
+// ImportedName is the event kind of a name taken over from IW4MAdmin.
+const ImportedName = "ImportedPlayerName"
+
 // Fields are HiveOps's already parsed event fields, shared by live processing
 // and historical attribution. A GUID is observed once per source event.
 func Observations(kind string, fields map[string]string) map[string]string {
 	values := make(map[string]string, 2)
 	switch kind {
-	case "PlayerConnected", "PlayerDisconnected", "PlayerTeamChanged", "ChatMessage", "ScriptReport":
+	case "PlayerConnected", "PlayerDisconnected", "PlayerTeamChanged", "ChatMessage", "ScriptReport", ImportedName:
 		values[fields["guid"]] = fields["name"]
 	case "PlayerKill":
 		values[fields["victim_guid"]] = fields["victim_name"]

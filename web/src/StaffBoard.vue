@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref } from 'vue'
 import { api, APIError, type StaffBoard } from './api'
+import { adminURL } from './adminRoutes'
 import { cleanName } from './events'
 import Icon from './Icon.vue'
 import PlayerName from './PlayerName.vue'
-const emit = defineEmits<{ error: [error: unknown]; navigate: [page: string] }>()
+defineProps<{ reports: boolean }>()
+const emit = defineEmits<{ error: [error: unknown] }>()
 const board = ref<StaffBoard>(), error = ref('')
 let alive = true, loading = false
 async function load() {
@@ -20,7 +22,7 @@ onMounted(load)
 onUnmounted(() => { alive = false; clearInterval(timer) })
 </script>
 <template>
-  <section class="panel board"><div class="panel-heading"><h2>Online now</h2><button class="text-button" @click="emit('navigate', 'reports')">Player reports <Icon name="arrow" :size="14" /></button></div>
+  <section class="panel board"><div class="panel-heading"><h2>Online now</h2><a v-if="reports" class="button text-button" :href="adminURL({ page: 'reports' })">Player reports <Icon name="arrow" :size="14" /></a></div>
     <p v-if="error" class="error-text">{{ error }}</p>
     <div v-if="board" class="columns">
       <div><h3>Staff and trusted players</h3><ul v-if="board.staff.length"><li v-for="p in board.staff" :key="p.server_id + p.player_id"><PlayerName :id="p.player_id" :name="p.name" /><small class="muted">{{ p.rank_name }} · {{ p.server_name }}{{ p.hidden ? ' · hidden in game' : '' }}</small></li></ul><p v-else class="muted">Nobody is connected.</p></div>

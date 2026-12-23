@@ -213,7 +213,7 @@ jobs:
             export HIVEOPS_TEST_MARIADB_DSN='hiveops:integration-only@tcp(127.0.0.1:3306)/hiveops_test'
           fi
           for attempt in $(seq 1 30); do
-            if go test ./internal/database -run TestProviderContract -count=1 -v; then exit 0; fi
+            if go test -p 1 ./internal/database -run TestProviderContract -count=1 -v; then exit 0; fi
             sleep 2
           done
           exit 1

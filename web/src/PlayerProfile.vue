@@ -14,9 +14,9 @@ import Penalties from './Penalties.vue'
 import PlayerConnections from './PlayerConnections.vue'
 import PlayerNotes from './PlayerNotes.vue'
 import PlayerSessions from './PlayerSessions.vue'
-import PlayerStats from './PlayerStats.vue'
+import StatsPage from './StatsPage.vue'
 import PlayerTags from './PlayerTags.vue'
-const props = defineProps<{ playerID: string; tab?: ProfileTab; servers: GameServer[]; role: string; permissions: string[] }>()
+const props = defineProps<{ playerID: string; tab?: ProfileTab; part?: string; servers: GameServer[]; role: string; permissions: string[] }>()
 const emit = defineEmits<{ error: [error: unknown] }>()
 const may = (permission: string) => props.permissions.includes(permission)
 const profile = ref<PlayerProfile>(), recent = ref<PenaltyPage>(), active = ref<PenaltyPage>(), sessions = ref<SessionPage>(), error = ref(''), adding = ref(false), copied = ref(false)
@@ -41,6 +41,8 @@ const where = (p: Penalty) => p.all_servers ? 'All servers' : p.server_name || '
 const time = (at: number) => new Date(at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })
 const day = (at: number) => new Date(at).toLocaleDateString([], { dateStyle: 'medium' })
 function fail(e: unknown) { if (!alive) return; error.value = e instanceof Error ? e.message : 'This profile is unavailable.'; if (e instanceof APIError && e.status === 401) emit('error', e) }
+// Somebody known only from IW4MAdmin has a profile but no sessions here.
+function notSeen(e: unknown): undefined { if (!(e instanceof APIError && e.status === 404)) throw e }
 async function load() {
   if (polling) return
   polling = true
@@ -50,7 +52,7 @@ async function load() {
       api<PlayerProfile>(`/players/${player}`),
       may('penalties.read') ? api<PenaltyPage>(`/penalties?player_id=${player}&page=1&page_size=5`) : undefined,
       may('penalties.read') ? api<PenaltyPage>(`/penalties?player_id=${player}&page=1&page_size=25&active=true`) : undefined,
-      may('players.sessions') ? api<SessionPage>(`/player-sessions?player_id=${player}&page=1&page_size=5`) : undefined,
+      may('players.sessions') ? api<SessionPage>(`/player-sessions?player_id=${player}&page=1&page_size=5`).catch(notSeen) : undefined,
     ])
     if (!alive) return
     profile.value = who; recent.value = all; active.value = now; sessions.value = seen; error.value = ''
@@ -102,11 +104,11 @@ onUnmounted(() => { alive = false; clearInterval(timer) })
       </div>
       <div>
         <section class="panel"><h2>Names used</h2><ul class="rows scroll"><li v-for="a in profile.aliases" :key="a.name"><strong>{{ cleanName(a.name) }}</strong><small class="muted">Last seen {{ day(a.last_observed_at) }}</small></li></ul><p v-if="profile.aliases_limited" class="muted">Showing the latest 100.</p></section>
-        <section class="panel"><h2>Servers</h2><ul class="rows scroll"><li v-for="s in profile.servers" :key="s.server_id"><div><strong>{{ s.server_name }}</strong><small v-if="cleanName(s.name) !== cleanName(profile.player.name)" class="muted">As {{ cleanName(s.name) }}</small></div><small class="muted">Last seen {{ day(s.last_observed_at) }}</small></li></ul><p v-if="profile.servers_limited" class="muted">Showing the latest 1,000.</p></section>
+        <section class="panel"><h2>Servers</h2><ul class="rows scroll"><li v-for="s in profile.servers" :key="s.server_id"><div><strong>{{ s.server_name }}</strong><small v-if="cleanName(s.name) !== cleanName(profile.player.name)" class="muted">As {{ cleanName(s.name) }}</small></div><small class="muted">Last seen {{ day(s.last_observed_at) }}</small></li></ul><p v-if="!profile.servers.length" class="muted">Not seen on a server here. Known from IW4MAdmin.</p><p v-if="profile.servers_limited" class="muted">Showing the latest 1,000.</p></section>
         <p class="muted note">Only servers you can view are included. Dates are when HiveOps read the game log.</p>
       </div>
     </div>
-    <PlayerStats v-else-if="current === 'stats'" :player="playerID" @error="emit('error', $event)" />
+    <StatsPage v-else-if="current === 'stats'" :player="playerID" :part="part" @error="emit('error', $event)" />
     <Penalties v-else-if="current === 'penalties'" :chat="may('chat.read')" :role="role" :servers="seenOn" :player="{ id: profile.player.id, name: profile.player.name }" :adding="adding" @open="adding = true" @closed="adding = false" @changed="load" @error="emit('error', $event)" />
     <PlayerNotes v-else-if="current === 'notes'" :player-i-d="playerID" :role="role" :servers="seenOn" @error="emit('error', $event)" />
     <ChatSearch v-else-if="current === 'chat'" :player="playerID" :servers="seenOn" @error="emit('error', $event)" />

@@ -55,6 +55,13 @@ func run(log *slog.Logger) error {
 	username := flag.String("username", "admin", "account username for setup, password reset or two-factor reset")
 	importLog := flag.String("import-log", "", "incrementally import a read-only local log snapshot")
 	serverID := flag.String("server-id", "", "registered server ID for log import")
+	oldAdmin := importOptions{pairs: serverPairs{}}
+	flag.StringVar(&oldAdmin.path, "import-iw4madmin", "", "preview importing a copied IW4MAdmin Database folder or Database.db; add --apply to import")
+	flag.StringVar(&oldAdmin.dsnFile, "iw4madmin-dsn-file", "", "file with the DSN of a restored IW4MAdmin copy, instead of --import-iw4madmin")
+	flag.StringVar(&oldAdmin.provider, "iw4madmin-provider", "", "postgresql, mysql or mariadb, with --iw4madmin-dsn-file")
+	flag.Var(oldAdmin.pairs, "iw4madmin-server", "pair servers as <IW4MAdmin number>=<HiveOps server ID>; repeat for more")
+	flag.BoolVar(&oldAdmin.apply, "apply", false, "carry out the IW4MAdmin import instead of previewing it")
+	pluginCommand := flag.String("plugin-command", "", "run a command of an approved plugin while HiveOps is stopped; what follows the options goes to the plugin")
 	healthcheck := flag.Bool("healthcheck", false, "probe the local HTTP health endpoint and exit")
 	credentialKeyFile := flag.String("generate-credential-key", "", "create a new protected credential key file and exit")
 	rconKeyDirectory := flag.String("generate-rcon-key", "", "create a new 4096-bit RCON private/public key pair in this directory and exit")
@@ -65,13 +72,19 @@ func run(log *slog.Logger) error {
 	generateLogToken := flag.String("generate-log-token", "", "create a new protected remote log token file and exit")
 	flag.Parse()
 	modes := 0
-	for _, active := range []bool{*setup, *reset, *resetTwoFactor, *importLog != "", *healthcheck, *credentialKeyFile != "", *rconKeyDirectory != "", *relay, *generateLogToken != "", *checkConfig, *backupSQLite != "", *verifyBackup != "", *restoreSQLite != ""} {
+	for _, active := range []bool{*setup, *reset, *resetTwoFactor, *importLog != "", oldAdmin.path != "" || oldAdmin.dsnFile != "", *pluginCommand != "", *healthcheck, *credentialKeyFile != "", *rconKeyDirectory != "", *relay, *generateLogToken != "", *checkConfig, *backupSQLite != "", *verifyBackup != "", *restoreSQLite != ""} {
 		if active {
 			modes++
 		}
 	}
 	if modes > 1 {
 		return errors.New("choose only one command mode")
+	}
+	if oldAdmin.path == "" && oldAdmin.dsnFile == "" && (oldAdmin.apply || oldAdmin.provider != "" || len(oldAdmin.pairs) > 0) {
+		return errors.New("--apply, --iw4madmin-server and --iw4madmin-provider belong to an IW4MAdmin import")
+	}
+	if oldAdmin.path != "" && (oldAdmin.dsnFile != "" || oldAdmin.provider != "") {
+		return errors.New("import IW4MAdmin from a file or from a database server, not both")
 	}
 	if *configFile != "" && (*relay || *generateLogToken != "" || *credentialKeyFile != "" || *rconKeyDirectory != "") {
 		return errors.New("--config is for application modes; standalone relay and key generation use their own options")
@@ -149,6 +162,21 @@ func run(log *slog.Logger) error {
 		}
 		log.Info("SQLite backup created and verified; preserve configuration and keys separately", "schema", m.Schema, "bytes", m.Bytes)
 		return nil
+	}
+	if oldAdmin.path != "" || oldAdmin.dsnFile != "" {
+		ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer cancel()
+		return importIW4MAdmin(ctx, c, oldAdmin, os.Stdout)
+	}
+	if *pluginCommand != "" {
+		ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer cancel()
+		store, err := database.OpenExisting(ctx, c)
+		if err != nil {
+			return err
+		}
+		defer store.DB.Close()
+		return plugin.Command(ctx, store, c, log, *pluginCommand, flag.Args(), os.Stdout)
 	}
 	if *checkConfig {
 		log.Info("configuration valid", "database_provider", c.Provider, "shadow_mode", c.Shadow)
@@ -292,6 +320,8 @@ func serve(parent context.Context, c config.Config, log *slog.Logger) (restart b
 		return false, err
 	}
 	defer store.DB.Close()
+	boardsStopped := store.CacheStats(ctx, time.Minute)
+	defer func() { cancel(); boardsStopped() }()
 	website, err := site.New(ctx, store, config.Version, log)
 	if err != nil {
 		return false, err
@@ -315,7 +345,7 @@ func serve(parent context.Context, c config.Config, log *slog.Logger) (restart b
 	if err != nil {
 		return false, err
 	}
-	plugins, err := plugin.New(ctx, store, c.Shadow, log, commands.Reserved)
+	plugins, err := plugin.New(ctx, store, c, log, commands.Reserved)
 	if err != nil {
 		return false, err
 	}

@@ -2,8 +2,7 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { api, type GameServer } from './api'
 import { rconAction, rconState } from './labels'
-const props = defineProps<{ server: GameServer; owner: boolean; console?: boolean }>()
-defineEmits<{ edit: [] }>()
+const props = defineProps<{ server: GameServer; owner: boolean; console?: boolean; editLink: string }>()
 const canRead = computed(() => props.owner || !!props.server.permissions?.rcon_read)
 const canExecute = computed(() => props.owner || !!props.server.permissions?.rcon_execute)
 interface Settings { transport: string; bound_host: string; bound_port: number; peer_ip: string; fingerprint?: string; allow_control: boolean; roster_polling: boolean }
@@ -67,7 +66,7 @@ onUnmounted(() => { mounted = false; clearInterval(timer) })
     <section class="panel"><div class="panel-heading"><div><h2>Recent commands</h2><p class="muted">The latest 50, without what was typed.</p></div></div><div v-if="history.length" class="table-container"><table v-stack><thead><tr><th>Command</th><th>Result</th><th>Date</th><th><span class="sr-only">Actions</span></th></tr></thead><tbody><tr v-for="record in shown" :key="record.id"><td>{{ rconAction(record.action) }}</td><td><span class="status-pill" :class="rconState(record.state).tone">{{ rconState(record.state).label }}</span></td><td>{{ new Date(record.requested_at).toLocaleString() }}</td><td class="actions"><button class="text-button" @click="view(record)">Details</button></td></tr></tbody></table></div><p v-else class="muted">Nothing was sent to this server yet.</p><button v-if="history.length > 10" class="text-button more" @click="all = !all">{{ all ? 'Show fewer' : `Show all ${history.length}` }}</button></section>
     <section class="panel"><div class="panel-heading"><h2>Connection</h2><span class="status-pill" :class="ready ? 'success' : 'warning'">{{ !meta.configured ? 'No password saved' : ready ? 'Set up' : 'Needs attention' }}</span></div>
       <dl v-if="meta.settings" class="diagnostics"><div><dt>Address</dt><dd class="mono">{{ meta.settings.peer_ip }}:{{ meta.settings.bound_port }}</dd></div><div><dt>Protocol</dt><dd>{{ meta.settings.transport === 'safe' ? 'rconSafe, signed commands' : 'Ordinary RCON, password sent as plain text' }}</dd></div><div v-if="meta.settings.fingerprint"><dt>Public key SHA-256</dt><dd class="mono">{{ meta.settings.fingerprint }}</dd></div><div><dt>Commands that change the game</dt><dd>{{ meta.settings.allow_control ? 'Allowed' : 'Not allowed' }}</dd></div><div><dt>Player list on the community website</dt><dd>{{ meta.settings.roster_polling ? 'On' : 'Off' }}</dd></div><div><dt>Waiting to be sent</dt><dd>{{ meta.queue.queued + meta.queue.running }}</dd></div></dl>
-      <div class="connection-actions"><button :disabled="busy || !ready || !canExecute" @click="testConnection">Test connection</button><button v-if="owner" @click="$emit('edit')">Change connection</button><span v-else class="muted">Only an owner can change the connection.</span></div>
+      <div class="connection-actions"><button :disabled="busy || !ready || !canExecute" @click="testConnection">Test connection</button><a v-if="owner" class="button" :href="editLink">Change connection</a><span v-else class="muted">Only an owner can change the connection.</span></div>
       <p class="table-note">The test asks for the server status and changes nothing. No answer can mean a firewall, a wrong port or a wrong password.</p></section>
   </template>
 </template>

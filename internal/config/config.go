@@ -2,6 +2,7 @@ package config
 
 import (
 	"crypto/tls"
+	"errors"
 	"fmt"
 	"github.com/HiveSoftware/HiveOps/internal/security"
 	"net"
@@ -69,11 +70,20 @@ func ParseNetworks(text string) ([]netip.Prefix, error) {
 
 func Load() (Config, error) { return LoadFile("") }
 
-// An explicit path wins over HIVEOPS_CONFIG_FILE. Nonempty environment values
+// DefaultFile is read from the working directory when no other file is named.
+const DefaultFile = "hiveops.json"
+
+// An explicit path wins over HIVEOPS_CONFIG_FILE, and that over DefaultFile. Nonempty environment values
 // override the file without changing the process environment.
 func LoadFile(path string) (Config, error) {
 	if path == "" {
 		path = os.Getenv("HIVEOPS_CONFIG_FILE")
+	}
+	if path == "" {
+		// Anything there but unreadable is an error, not a silent start without it.
+		if _, err := os.Lstat(DefaultFile); !errors.Is(err, os.ErrNotExist) {
+			path = DefaultFile
+		}
 	}
 	values := map[string]string{}
 	if path != "" {

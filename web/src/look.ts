@@ -2,8 +2,8 @@ import { computed, reactive } from 'vue'
 import { api } from './api'
 import { chooseLanguage } from './lang'
 
-export interface Look { name: string; tagline: string; preset: string; accent: string; mode: string; lock_theme: boolean; language: string; about: boolean; pictures: boolean }
-export const look = reactive<Look>({ name: '', tagline: '', preset: 'hive', accent: '', mode: 'dark', lock_theme: false, language: 'en', about: false, pictures: false })
+export interface Look { name: string; tagline: string; preset: string; accent: string; mode: string; lock_theme: boolean; festive: string; language: string; about: boolean; pictures: boolean; logo: string; icon: string }
+export const look = reactive<Look>({ name: '', tagline: '', preset: 'hive', accent: '', mode: 'dark', lock_theme: false, festive: '', language: 'en', about: false, pictures: false, logo: '', icon: '' })
 const own = reactive({ theme: '' })
 export const siteName = computed(() => look.name || 'HiveOps')
 export const theme = computed(() => (!look.lock_theme && own.theme) || (look.mode === 'light' ? 'light' : 'dark'))
@@ -27,6 +27,7 @@ export function applyLook() {
   root.dataset.theme = theme.value; root.dataset.preset = look.preset
   const colour = /^#[0-9a-f]{6}$/.test(look.accent) ? readable(look.accent, theme.value) : undefined
   for (const [name, value] of [['--accent', colour?.accent], ['--accent-strong', colour?.accent], ['--accent-text', colour?.text]] as const) if (value) root.style.setProperty(name, value); else root.style.removeProperty(name)
+  document.querySelectorAll<HTMLLinkElement>('link[rel=icon], link[rel=apple-touch-icon]').forEach(link => { link.href = look.icon || '/branding/hive-icon.png' })
   document.title = look.name || 'HiveOps · Modern game server administration'
 }
 export function toggleTheme() { own.theme = theme.value === 'dark' ? 'light' : 'dark'; localStorage.setItem('hiveops-theme', own.theme); applyLook() }

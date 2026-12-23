@@ -65,13 +65,39 @@ func (s *Supervisor) Snapshot() map[string]SourceStatus {
 	return result
 }
 func (s *Supervisor) Run(ctx context.Context) {
+	// Kills in a game log count only while the server's statistics file is quiet.
+	// After a start both may hold the same backlog, so the file has to be read
+	// first, or its kills would be counted from the log as well.
+	files := map[string]*sync.WaitGroup{}
+	for _, source := range s.sources {
+		if files[source.ServerID] == nil {
+			files[source.ServerID] = &sync.WaitGroup{}
+		}
+		if source.Stats {
+			files[source.ServerID].Add(1)
+		}
+	}
 	var workers sync.WaitGroup
 	for _, source := range s.sources {
-		workers.Go(func() { s.follow(ctx, source) })
+		file := files[source.ServerID]
+		workers.Go(func() {
+			if source.Stats {
+				read := sync.OnceFunc(file.Done)
+				defer read()
+				s.follow(ctx, source, read)
+				return
+			}
+			// Ends on shutdown too, because the file's reader then returns.
+			file.Wait()
+			s.follow(ctx, source, func() {})
+		})
 	}
 	workers.Wait()
 }
-func (s *Supervisor) follow(ctx context.Context, source config.LogSource) {
+
+// follow calls read after the first successful poll. It does so after a second
+// failure as well, so that a missing statistics file cannot hold up the game log.
+func (s *Supervisor) follow(ctx context.Context, source config.LogSource, read func()) {
 	tailer, err := NewTailer(s.store, source.ServerID, source.Path)
 	if source.URL != "" {
 		tailer, err = NewRemoteTailer(s.store, source)
@@ -89,7 +115,7 @@ func (s *Supervisor) follow(ctx context.Context, source config.LogSource) {
 	} else {
 		tailer.listener = s.listener
 	}
-	status := SourceStatus{ServerID: source.ServerID, Status: "waiting"}
+	status, failures := SourceStatus{ServerID: source.ServerID, Status: "waiting"}, 0
 	for {
 		pollCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 		report, err := tailer.Poll(pollCtx)
@@ -113,6 +139,12 @@ func (s *Supervisor) follow(ctx context.Context, source config.LogSource) {
 			if report.Imported == BatchSize {
 				pause = 10 * time.Millisecond
 			}
+		}
+		if err != nil {
+			failures++
+		}
+		if err == nil || failures == 2 {
+			read()
 		}
 		s.mu.Lock()
 		s.status[statusKey(source)] = status
