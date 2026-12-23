@@ -1,0 +1,20 @@
+services:
+  hiveops:
+    build: .
+    restart: unless-stopped
+    read_only: true
+    ports:
+      - "127.0.0.1:8080:8080"
+    environment:
+      HIVEOPS_LISTEN: 0.0.0.0:8080
+      HIVEOPS_DATA_DIR: /data
+      HIVEOPS_SHADOW: "true"
+      HIVEOPS_SECURE_COOKIES: "false"
+    volumes:
+      - hiveops-data:/data
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+volumes:
+  hiveops-data:

@@ -1,0 +1,220 @@
+name: Verify HiveOps
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+        working-directory: web
+      - run: npm run build
+        working-directory: web
+      - run: npm test
+        working-directory: web
+      - run: npm audit --audit-level=moderate
+        working-directory: web
+      - run: go test ./...
+      - run: go vet ./...
+      - run: go build ./cmd/hiveops
+      - run: ./scripts/Smoke-LiveIngestion.ps1 -Binary ./hiveops.exe
+        if: runner.os == 'Windows'
+      - run: ./scripts/Smoke-RconPublic.ps1 -Binary ./hiveops.exe
+        if: runner.os == 'Windows'
+      - run: ./scripts/Smoke-Roster.ps1 -Binary ./hiveops.exe
+        if: runner.os == 'Windows'
+      - run: ./scripts/Smoke-Passwords.ps1 -Binary ./hiveops.exe
+        if: runner.os == 'Windows'
+      - run: ./scripts/Smoke-RemoteLogs.ps1 -Binary ./hiveops.exe
+        if: runner.os == 'Windows'
+      - run: ./scripts/Smoke-ServerAccess.ps1 -Binary ./hiveops.exe
+        if: runner.os == 'Windows'
+      - run: ./scripts/Smoke-PlayerProfiles.ps1 -Binary ./hiveops.exe
+        if: runner.os == 'Windows'
+      - run: ./scripts/Smoke-Moderation.ps1 -Binary ./hiveops.exe
+        if: runner.os == 'Windows'
+      - run: GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -o bin/hiveops-linux-arm64 ./cmd/hiveops
+        if: runner.os == 'Linux'
+      - run: go test -race ./...
+        if: runner.os == 'Linux'
+      - run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
+        if: runner.os == 'Linux'
+      - run: go test ./internal/ingestion -run '^TestLargeSnapshot$' -count=1 -v
+        if: runner.os == 'Linux'
+        env:
+          HIVEOPS_LARGE_LOG_TEST: "1"
+      - run: go test ./internal/ingestion -run '^$' -fuzz '^FuzzParse$' -fuzztime 10s
+        if: runner.os == 'Linux'
+      - run: go test ./internal/game/iw4x -run '^$' -fuzz '^FuzzInfo$' -fuzztime 10s
+        if: runner.os == 'Linux'
+  container:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Build application image and embedded frontend
+        run: docker build --tag hiveops-validation:local .
+      - name: Validate Compose definition
+        run: docker compose config --quiet
+      - name: Validate disposable container lifecycle
+        shell: pwsh
+        run: ./scripts/Smoke-Container.ps1
+      - name: Validate isolated Compose install and image upgrade
+        shell: pwsh
+        run: ./scripts/Smoke-Compose.ps1
+  storage-failures:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Validate bounded tmpfs exhaustion and mid-copy cancellation
+        shell: pwsh
+        run: ./scripts/Verify-StorageFailures.ps1
+  arm64-native:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Confirm native runner architecture
+        run: test "$(uname -m)" = aarch64 && test "$(go env GOARCH)" = arm64
+      - run: go test ./...
+      - run: go vet ./...
+      - run: docker build --platform linux/arm64 --tag hiveops-validation:arm64 .
+      - name: Execute native ARM64 image with default shadow configuration
+        shell: bash
+        run: |
+          fixture=''
+          cleanup() { if [ -n "$fixture" ]; then docker rm --force --volumes "$fixture"; fi; }
+          trap cleanup EXIT
+          docker run --rm --network none hiveops-validation:arm64 --check-config
+          fixture=$(docker run --detach --network none --read-only --cap-drop ALL --security-opt no-new-privileges:true --env HIVEOPS_MONITORING=false hiveops-validation:arm64)
+          ready=false
+          for attempt in $(seq 1 30); do
+            if docker exec "$fixture" hiveops --healthcheck; then ready=true; break; fi
+            sleep 1
+          done
+          test "$ready" = true
+          docker stop --time 10 "$fixture"
+          test "$(docker inspect --format '{{.State.ExitCode}}' "$fixture")" = 0
+  arm64-emulated:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Execute ARM64 binary and functional suites with container-local QEMU
+        shell: pwsh
+        run: ./scripts/Verify-ARM64.ps1
+  database-recovery:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      matrix:
+        include:
+          - provider: postgresql
+            image: postgres:17-alpine
+          - provider: mysql
+            image: mysql:8.4
+          - provider: mariadb
+            image: mariadb:11.4
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Cache native database tools and server
+        run: docker pull "$DATABASE_IMAGE"
+        env:
+          DATABASE_IMAGE: ${{ matrix.image }}
+      - name: Validate owned native backup and restore
+        run: go test ./internal/recoverytest -run '^TestExternalBackupRestore$' -count=1 -v -timeout 15m
+        env:
+          HIVEOPS_EXTERNAL_RESTORE_TEST: ${{ matrix.provider }}
+      - name: Validate native snapshot consistency during concurrent writes
+        run: go test ./internal/recoverytest -run '^TestExternalConcurrentBackup$' -count=1 -v -timeout 15m
+        env:
+          HIVEOPS_CONCURRENT_BACKUP_TEST: ${{ matrix.provider }}
+      - name: Build real application image
+        run: docker build --tag hiveops-validation:local .
+      - name: Validate application-image database connections and private files
+        run: go test ./internal/recoverytest -run '^TestContainerDatabaseFiles$' -count=1 -v -timeout 15m
+        env:
+          HIVEOPS_CONTAINER_DATABASE_TEST: ${{ matrix.provider }}
+      - name: Validate application-image TLS verification and refusal cases
+        run: go test ./internal/recoverytest -run '^TestContainerDatabaseTLS$' -count=1 -v -timeout 15m
+        env:
+          HIVEOPS_CONTAINER_TLS_TEST: ${{ matrix.provider }}
+  database-contract:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - provider: postgresql
+            image: postgres:17
+            port: 5432
+          - provider: mysql
+            image: mysql:8.4
+            port: 3306
+          - provider: mariadb
+            image: mariadb:11.4
+            port: 3306
+    services:
+      database:
+        image: ${{ matrix.image }}
+        env:
+          POSTGRES_USER: hiveops
+          POSTGRES_PASSWORD: integration-only
+          POSTGRES_DB: hiveops_test
+          MYSQL_ROOT_PASSWORD: integration-root-only
+          MYSQL_DATABASE: hiveops_test
+          MYSQL_USER: hiveops
+          MYSQL_PASSWORD: integration-only
+          MARIADB_ROOT_PASSWORD: integration-root-only
+          MARIADB_DATABASE: hiveops_test
+          MARIADB_USER: hiveops
+          MARIADB_PASSWORD: integration-only
+        ports:
+          - ${{ matrix.port }}:${{ matrix.port }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Wait for disposable database and run contract
+        shell: bash
+        env:
+          PROVIDER: ${{ matrix.provider }}
+        run: |
+          if [ "$PROVIDER" = postgresql ]; then
+            export HIVEOPS_TEST_POSTGRESQL_DSN='postgres://hiveops:integration-only@127.0.0.1:5432/hiveops_test?sslmode=disable'
+          elif [ "$PROVIDER" = mysql ]; then
+            export HIVEOPS_TEST_MYSQL_DSN='hiveops:integration-only@tcp(127.0.0.1:3306)/hiveops_test'
+          else
+            export HIVEOPS_TEST_MARIADB_DSN='hiveops:integration-only@tcp(127.0.0.1:3306)/hiveops_test'
+          fi
+          for attempt in $(seq 1 30); do
+            if go test ./internal/database -run TestProviderContract -count=1 -v; then exit 0; fi
+            sleep 2
+          done
+          exit 1
+

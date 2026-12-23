@@ -1,0 +1,18 @@
+# Test-only AMD64 helper: the application copied below is the real ARM64 image's
+# static executable. Explicit user-mode QEMU needs no privileged binfmt changes.
+ARG ARM64_IMAGE=hiveops-validation:arm64
+FROM --platform=linux/arm64 ${ARM64_IMAGE} AS application
+FROM alpine:3.23
+RUN apk add --no-cache qemu-aarch64 ca-certificates
+COPY --from=application /etc/passwd /etc/passwd
+COPY --from=application /etc/group /etc/group
+COPY --from=application --chown=hiveops:hiveops /data /data
+COPY --from=application /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
+COPY --from=application /usr/local/bin/hiveops /usr/local/lib/hiveops-arm64
+RUN printf '#!/bin/sh\nexec /usr/bin/qemu-aarch64 /usr/local/lib/hiveops-arm64 "$@"\n' > /usr/local/bin/hiveops && chmod 0755 /usr/local/bin/hiveops
+USER hiveops
+ENV HIVEOPS_LISTEN=0.0.0.0:8080 HIVEOPS_DATA_DIR=/data
+EXPOSE 8080
+VOLUME ["/data"]
+HEALTHCHECK --interval=30s --timeout=10s --start-period=10s CMD ["hiveops", "--healthcheck"]
+ENTRYPOINT ["hiveops"]

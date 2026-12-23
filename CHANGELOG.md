@@ -1,0 +1,107 @@
+# Changelog
+
+## 0.3.0-dev — unreleased
+
+- Added a top three above the public leaderboard and redesigned player profiles: ranks, map pictures, weapon icons, and only sections that have something to show. Colour codes such as `^:` no longer appear in public names.
+- Added schema-19 statistics: a leaderboard of every player, sortable by kills, deaths, K/D, best streak, wins, losses and accuracy, and statistics in public and staff profiles with recent matches, hit locations, weapons, killstreaks and personal bests. Kills and hits come from the game log; wins, losses, shots and called killstreaks need version 2 of the game script, whose statistics part has not run in a real game. The script can also write a file of its own for 64-bit IW4x versions, where the game log gets no kills. Replace an installed script with the new version.
+
+- Added a search bar over the whole website, opened with its button, Ctrl+K (Cmd+K on a Mac) or `/`. Staff find pages, servers, players, chat, penalties, reports, chat commands and, as owner, staff accounts; everyone else finds published players, servers and public commands. The server leaves out whatever a role or server grant does not allow.
+
+- Tidied the staff pages. Player names in reports, penalties, chat, cheat detection, protection, chat commands, ranks, the staff list, the dashboard and the audit log open that player's profile. A server's page now has tabs (Players, Penalties, Console, Game log) with their own links, and the game log records moved there from the server list. Live activity quotes public chat but not typed commands, and the audit log and console history use plain words. On a phone, tables show one card per row.
+
+- Player profiles now open on their own page with a link that can be shared: who the player is, whether they are online or penalised, then tabs for penalties, staff notes, chat, sessions and IP addresses. The directory keeps its search on return. Names also lose the `^:` and `^;` colour codes.
+
+- Bans and mutes now also reach players who return to a server whose log records no joins. HiveOps then reads the player list every 10 seconds, outside shadow mode only. Found and confirmed on a real IW4x r5510 server.
+
+- Map starts are recognised on IW4x r5510, which writes `InitGame` without settings or a map name. Kills and deaths in the player list work there without the name; per-map history shows no map.
+
+- xDefcon VPN lookups now stay below the service's free limit of 150 requests an hour, also across restarts, and pause for an hour when the service says there were too many. Players who cannot be checked are let in and checked later. VPN blocking is still off by default.
+
+- Added schema-18 plugins: optional modules inside HiveOps with their own settings, chat commands, live log lines and background work, an owner page, `!plugins`, and a first plugin for owner-written text commands. Off per server by default. HiveOps loads no plugin files made by others, and a failing plugin is stopped without stopping HiveOps. ARN Stats is not included. Tested against a loopback stand-in, not a real IW4x server. Added `Smoke-Plugins.ps1`.
+
+- Added a schema-17 optional game script for IW4x (`hiveops.gsc`) with twelve in-game admin commands, a live radar, log delay and seven cheat checks that only record by default. Off per server, silent in shadow mode, and never installed by HiveOps. The script has not run in the real game; HiveOps was tested against a loopback stand-in. New commands give way to names an owner already uses. Added `Smoke-GameScript.ps1`.
+
+- Added schema-16 website and staff features: two-factor login, adjustable role permissions, API keys, audit search, address allowlist, built-in HTTPS, a full RCON console, player and chat search, tags, Gravatar pictures, a staff list, own name and themes, an about page, server banners, four languages, editing the settings file, an update notice and update scripts. Everything that shows more or contacts another service is off by default, and shadow mode blocks the full console. Two connections read in the same millisecond are now listed with the open one first. Added `Smoke-Site.ps1`.
+
+- Added schema-15 messages and alerts: timed messages with an optional RSS/Atom feed, welcome and streak messages, offline messages (`!om`, `!rm`), lost/restored/frozen server alerts with a notification bell, response times, a staff board, dated website announcements and encrypted Discord webhooks. Game messages are off by default and shadow mode sends none. Discord stays silent until an owner adds a channel, and a restored copy forgets its channels. Tested against loopback stand-ins, not a real IW4x server or Discord. Added `Smoke-Messages.ps1`.
+
+- Added schema-14 player protection: IP address history with automatic deletion, ban-evasion links and unlinking, address range bans, VPN blocking from the operator's own list or xDefcon, blocked names, reserved slots, a word filter, staff notes, preset reasons and rule numbers, permanent-ban announcements and local country lookup. Six more chat commands. Every check is off by default, and shadow mode only records. No player address leaves HiveOps unless an owner chooses xDefcon. Tested against a loopback stand-in, not a real IW4x server. Added `Smoke-Protection.ps1` and the `maxminddb-golang` dependency.
+
+- Added schema-13 in-game chat commands (44, off per server by default), in-game ranks by GUID, player reports with an optional automatic ban, mutes, suspicious-player flags, one-time codes for in-game and website login, a public command list, and in-game restart/quit. Only lines typed while a log is being followed can run. Shadow mode remains the default and only records them. Tested against a loopback stand-in, not a real IW4x server. Added `Smoke-ChatCommands.ps1`.
+
+- Added schema-12 warnings, kicks, temporary/permanent bans, ban lifting, warning withdrawal and penalty history on player profiles and server pages. Added a per-server Moderate grant (off for existing accounts), status-verified removals and ban enforcement when players return through a live log. Shadow mode remains the default and sends nothing. Bans match GUID only; tested against a loopback stand-in, not a real IW4x server. Added `Smoke-Moderation.ps1`.
+
+- Added schema-11 private player connection history, measured session duration, per-server playtime and match presence on server pages and player profiles. Durations come from the log's game clock; imports and parallel sources never add to totals, stale collection is shown as unconfirmed, and server grants apply before rows, names or totals. Restores close previously open connections. Added `Smoke-Sessions.ps1`. This is not ARN playtime or scoring parity; shadow remains the default.
+
+- Added and executed isolated SQLite destination-exhaustion and mid-copy cancellation checks using a bounded tmpfs. Verified real ENOSPC, maintenance CLI failure exits, incomplete-output cleanup, unchanged source/bundle and successful shadow-only retry. Added repeatable tooling and CI coverage; physical storage/power-loss and external-tool exhaustion remain unverified.
+
+- Added and executed bounded concurrent-write backup/restore drills for SQLite 3.54.1, PostgreSQL 17.11, MySQL 8.4.7 and MariaDB 11.4.13. Restores preserve complete transaction prefixes, immutable table fingerprints and source-only post-snapshot commits. Added repeatable tooling and CI coverage; shadow defaults stay unchanged. Large-data/storage-failure recovery remains unverified.
+
+- Added native-stage cross-compilation for AMD64/ARM64 Docker images and explicit container-local ARM64 emulation tooling. The actual ARM64 binary passed lifecycle/persistence/backup/shadow checks and twelve ARM64 functional suites under QEMU. Added separate emulated/native CI definitions; native ARM64 hardware execution remains unverified. AMD64 runtime IDs/CA bundle stayed compatible and lifecycle/TLS regressions passed.
+
+- Added real application-image TLS drills for PostgreSQL 17.11, MySQL 8.4.7 and MariaDB 11.4.13. Verified CA/hostname connections, rejected unknown/missing CAs, hostname mismatches and plaintext, preserved login/server data across restart and kept shadow enabled. Added `Verify-ContainerDatabases.ps1 -TLS`, CI coverage and configuration guidance.
+
+- Added and executed real application-image PostgreSQL/MySQL/MariaDB connections through private read-only DSN/key volumes, with file-permission/missing/unreadable rejection, persisted login/history/settings, restart/checkpoint and shadow-policy checks. Added repeatable tooling/provider CI coverage and fixed disposable database readiness/DNS handling.
+- Executed the Linux CGO race suite successfully in a disposable compiler container with the checkout read-only; external-provider Docker fixtures remain separately validated without race instrumentation.
+
+- Added and executed a disposable full Compose installation, backup, rebuilt-image replacement and same-schema rollback rehearsal. Login/history/checkpoints survive replacement and normal down/up; Compose retains shadow true even over a false file setting. CI coverage and setup/upgrade guidance added; historical release migrations remain a separate validation gate.
+
+- Validated the Linux AMD64 Docker image with disposable health/login/frontend/import/backup/restart/recreation/shutdown checks and default shadow mode. Added repeatable container smoke tooling and CI coverage; Compose now uses a read-only root filesystem alongside its persistent data volume.
+
+- Added opt-in, Docker-owned PostgreSQL/MySQL/MariaDB native dump/restore drills and CI coverage. Real contracts and current-schema recovery passed locally on PostgreSQL 17.11, MySQL 8.4.7 and MariaDB 11.4.13, including table fingerprints, login/scopes, session/command reconciliation, separately retained credentials and checkpoint resume. Shadow stays enabled; production recovery remains unverified.
+
+- Added SQLite database-only snapshot bundles, integrity/foreign-key/schema/count/checksum verification, and new-directory restoration with revoked sessions, cancelled/uncertain prior commands and a disabled shadow-mode rehearsal configuration. Disposable restore/upgrade/credential/checkpoint validation added.
+
+- Added optional application JSON with environment precedence, config-relative paths, protected database/key-file references and offline `--check-config`. Strict bounded parsing rejects unknown/duplicate/invalid options without echoing secrets. Shadow remains true by default.
+
+- Added public server/player pagination with publication-scoped totals, bounded API pages, shareable page/search links and profile return context. Existing array API clients remain supported. Shadow remains the default.
+
+- Added schema-10 per-server publication controls for server cards, chat, rosters, Join links and profile observations. New servers are private; upgrades preserve existing server visibility. Public profiles now use only published source observations, and cached roster links honor current settings. Shadow remains the default.
+
+- Added shareable admin and server detail/edit URLs with Back/Forward and sign-in destination preservation. Moved RCON connection settings into server Add/Edit and embedded the console/chat guidance in server pages. Added an existing-key Windows startup helper with explicit shadow mode.
+
+- Added schema-9 attributed player observations, resumable background historical preparation, and staff profiles/alias search/counts limited to permitted servers. Names and aliases from unassigned servers cannot affect those views; shadow remains the default.
+
+- Added schema-8 explicit per-server staff grants, role ceilings, scoped private activity/status/history/summaries/audits, queued RCON authorization checks, and transactional session revocation/auditing. Existing non-owners require owner-assigned grants after upgrade. The global player directory is owner-only until per-server attribution is implemented. Shadow remains the default.
+
+- Added read-only authenticated remote game-log relay mode and HTTPS pull sources with resumable checkpoints/rotation recovery; chat collection works when HiveOps and IW4x run on separate machines.
+- Server registration now opens connection setup, with an explicit read-only RCON status test and generated local/remote chat configuration. Shadow remains the default.
+
+- Added hidden-input local account recovery (`--reset-password`), signed-in self password changes, atomic session revocation/auditing and stale-login protection. Shadow mode remains the default.
+
+- Replaced all 62 map thumbnails with the user's supplied HD/Full HD artwork, preserving map IDs and labels.
+- Applied the supplied HiveOps PNG logo throughout the app and used the supplied standalone icon for the favicon, touch icon and collapsed navigation.
+
+- Bundled the supplied 62-map gallery with 67 verified game identifiers/aliases and shared friendly map labels.
+- Added schema-v7 historical map metadata and graph point hover/touch/keyboard selection with a nearby tooltip, guide and marker. Existing history keeps unknown maps instead of receiving current-map guesses.
+
+- Added owner-opted read-only current-match roster polling through the existing RCON scheduler, with game score/ping and GUID-associated observed K/D. Public tables preserve same-name identities and hide unknown/stale counts. Shadow remains the default.
+- Added schema-v6 match generations/counts and subscription authorization, transactional replay/reset tests, strict/private status parsing, Linux roster tests and a native live-log/status smoke script.
+
+- Added typed IW4x RCON status, announcements and map changes with default shadow enforcement, per-server control approval and explicit confirmation.
+- Added signed rconSafe and explicitly acknowledged legacy transport, encrypted endpoint-bound credentials, protected key generators and schema-v4 command/configuration records.
+- Added bounded priority scheduling, peer serialization, cancellation, dispatch-time permission checks and interrupted-command recovery without replay or automatic retries.
+- Added a HivePanel-style RCON console with transient escaped responses and durable request metadata.
+- Added a public community landing page, cached server cards, current-name player search and shareable observed-player profiles without login. Public JSON projections exclude administration data and raw identifiers.
+- Expanded community cards to the supplied ARN layout: read-only map artwork, verified IW4x Join links, escaped public chat/activity, and schema-v5 population history with 1/6/24-hour graph views. Missing intervals remain gaps and no historical population is fabricated.
+- Added loopback protocol/policy/lifecycle tests, public privacy-boundary tests and a reproducible native smoke script. Live game interoperability, external database results and race checks remain separate gates.
+
+## 0.2.0-dev — unreleased
+
+- Aligned the interface with HivePanel's orange/dark design, Instrument Sans, grouped sidebar, responsive panels and honeycomb HiveOps branding.
+- Added continuous read-only local log following, persistent file identity/generations, rotation draining, partial-fragment preservation and restart recovery.
+- Added schema-v3 upgrades with existing-event backfill, durable ordered outbox processing and atomic identity/alias projections.
+- Added observed-player search, processing/collection diagnostics, real dashboard counters and authenticated SSE activity delivery.
+- Added migration, rotation, rewrite, missing-file, transactional replay/rollback, stream revocation/limit and native live-ingestion smoke checks.
+
+ARN scoring, full game sessions/matches, moderation, RCON and IW4MAdmin/plugin database migration remain pending.
+
+## 0.1.0-dev — unreleased
+
+- Added the Go/Vue application, database provider selection, owner setup, session authentication and audited server inventory.
+- Added server editing, staff roles/account management, permission-denial tests, account session revocation and an audit viewer.
+- Added bounded read-only IW4x information monitoring and simulator tests.
+- Added crash-safe incremental snapshot ingestion, record normalisation and history inspection.
+- Added provider contract tests, frontend tests, deployment files, CI and compatibility research notes.
+
+This build has no production cutover, mutating RCON, ARN scoring, full migration or moderation implementation.

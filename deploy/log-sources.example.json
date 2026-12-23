@@ -1,0 +1,8 @@
+{
+  "sources": [
+    {
+      "server_id": "COPY_THE_REGISTERED_SERVER_ID_HERE",
+      "path": "/logs/games_mp.log"
+    }
+  ]
+}

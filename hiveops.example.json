@@ -1,0 +1,17 @@
+{
+  "listen": "127.0.0.1:8080",
+  "database_provider": "sqlite",
+  "data_dir": "./data",
+  "shadow": true,
+  "secure_cookies": false,
+  "web_allowlist": [],
+  "trusted_proxies": [],
+  "public_web": true,
+  "public_chat": true,
+  "monitoring": true,
+  "rcon_timeout_ms": 2000,
+  "rcon_min_interval_ms": 1000,
+  "rcon_workers": 4,
+  "rcon_queue_size": 32,
+  "import_batch_pause_ms": 10
+}

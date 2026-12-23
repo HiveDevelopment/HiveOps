@@ -1,0 +1,337 @@
+[
+  {
+    "id": "mp_afghan",
+    "name": "Afghan",
+    "artwork": "afghan.jpg"
+  },
+  {
+    "id": "mp_convoy",
+    "name": "Ambush",
+    "artwork": "ambush.jpg"
+  },
+  {
+    "id": "mp_plaza2",
+    "name": "Arkaden",
+    "artwork": "arkaden.jpg"
+  },
+  {
+    "id": "mp_backlot",
+    "name": "Backlot",
+    "artwork": "backlot.jpg"
+  },
+  {
+    "id": "mp_complex",
+    "name": "Bailout",
+    "artwork": "bailout.jpg"
+  },
+  {
+    "id": "mp_bloc",
+    "name": "Bloc",
+    "artwork": "bloc.jpg"
+  },
+  {
+    "id": "mp_bloc_sh",
+    "name": "Bloc Small",
+    "artwork": "bloc-small.jpg"
+  },
+  {
+    "id": "mp_bog_sh",
+    "name": "Bog Small",
+    "artwork": "bog-small.jpg"
+  },
+  {
+    "id": "mp_broadcast",
+    "name": "Broadcast",
+    "artwork": "broadcast.jpg"
+  },
+  {
+    "id": "mp_abandon",
+    "name": "Carnival",
+    "artwork": "carnival.jpg"
+  },
+  {
+    "id": "mp_carentan",
+    "name": "Chinatown",
+    "artwork": "chinatown.jpg"
+  },
+  {
+    "id": "mp_countdown",
+    "name": "Countdown",
+    "artwork": "countdown.jpg"
+  },
+  {
+    "id": "mp_crash",
+    "name": "Crash",
+    "artwork": "crash.jpg"
+  },
+  {
+    "id": "mp_crash_tropical",
+    "name": "Crash Tropical",
+    "artwork": "crash-tropical.jpg"
+  },
+  {
+    "id": "mp_cross_fire",
+    "name": "Crossfire",
+    "artwork": "crossfire.jpg"
+  },
+  {
+    "id": "mp_derail",
+    "name": "Derail",
+    "artwork": "derail.jpg"
+  },
+  {
+    "id": "mp_citystreets",
+    "name": "District",
+    "artwork": "district.jpg"
+  },
+  {
+    "id": "mp_dlc",
+    "name": "DLC Generic",
+    "artwork": "dlc-generic.jpg"
+  },
+  {
+    "id": "mp_dome",
+    "name": "Dome",
+    "artwork": "dome.jpg"
+  },
+  {
+    "id": "mp_farm",
+    "name": "Downpour",
+    "artwork": "downpour.jpg"
+  },
+  {
+    "id": "mp_estate",
+    "name": "Estate",
+    "artwork": "estate.jpg"
+  },
+  {
+    "id": "mp_estate_tropical",
+    "name": "Estate Tropical",
+    "artwork": "estate-tropical.jpg"
+  },
+  {
+    "id": "mp_favela",
+    "name": "Favela",
+    "artwork": "favela.jpg"
+  },
+  {
+    "id": "mp_fav_tropical",
+    "name": "Favela Tropical",
+    "artwork": "favela-tropical.jpg"
+  },
+  {
+    "id": "mp_firingrange",
+    "name": "Firing Range",
+    "artwork": "firing-range.jpg"
+  },
+  {
+    "id": "mp_fuel2",
+    "name": "Fuel",
+    "artwork": "fuel.jpg"
+  },
+  {
+    "id": "mp_hardhat",
+    "name": "Hardhat",
+    "artwork": "hardhat.jpg"
+  },
+  {
+    "id": "mp_highrise",
+    "name": "Highrise",
+    "artwork": "highrise.jpg"
+  },
+  {
+    "id": "mp_invasion",
+    "name": "Invasion",
+    "artwork": "invasion.jpg"
+  },
+  {
+    "id": "mp_checkpoint",
+    "name": "Karachi",
+    "artwork": "karachi.jpg"
+  },
+  {
+    "id": "mp_killhouse",
+    "name": "Killhouse",
+    "artwork": "killhouse.jpg"
+  },
+  {
+    "id": "mp_alpha",
+    "name": "Lockdown",
+    "artwork": "lockdown.jpg"
+  },
+  {
+    "id": "mp_bravo",
+    "name": "Mission",
+    "artwork": "mission.jpg"
+  },
+  {
+    "id": "mp_nuked",
+    "name": "Nuketown",
+    "artwork": "nuketown.jpg"
+  },
+  {
+    "id": "mp_overgrown",
+    "name": "Overgrown",
+    "artwork": "overgrown.jpg"
+  },
+  {
+    "id": "mp_pipeline",
+    "name": "Pipeline",
+    "artwork": "pipeline.jpg"
+  },
+  {
+    "id": "mp_quarry",
+    "name": "Quarry",
+    "artwork": "quarry.jpg"
+  },
+  {
+    "id": "mp_paris",
+    "name": "Resistance",
+    "artwork": "resistance.jpg"
+  },
+  {
+    "id": "mp_rundown",
+    "name": "Rundown",
+    "artwork": "rundown.jpg"
+  },
+  {
+    "id": "mp_rust",
+    "name": "Rust",
+    "artwork": "rust.jpg"
+  },
+  {
+    "id": "mp_rust_long",
+    "name": "Rust Long",
+    "artwork": "rust-long.jpg"
+  },
+  {
+    "id": "mp_compact",
+    "name": "Salvage",
+    "artwork": "salvage.jpg"
+  },
+  {
+    "id": "mp_boneyard",
+    "name": "Scrapyard",
+    "artwork": "scrapyard.jpg"
+  },
+  {
+    "id": "mp_seatown",
+    "name": "Seatown",
+    "artwork": "seatown.jpg"
+  },
+  {
+    "id": "mp_shipment",
+    "name": "Shipment",
+    "artwork": "shipment.jpg"
+  },
+  {
+    "id": "mp_shipment_long",
+    "name": "Shipment Long",
+    "artwork": "shipment-long.jpg"
+  },
+  {
+    "id": "mp_showdown",
+    "name": "Showdown",
+    "artwork": "showdown.jpg"
+  },
+  {
+    "id": "mp_nightshift",
+    "name": "Skidrow",
+    "artwork": "skidrow.jpg"
+  },
+  {
+    "id": "mp_storm",
+    "name": "Storm",
+    "artwork": "storm.jpg"
+  },
+  {
+    "id": "mp_storm_spring",
+    "name": "Storm Spring",
+    "artwork": "storm-spring.jpg"
+  },
+  {
+    "id": "mp_strike",
+    "name": "Strike",
+    "artwork": "strike.jpg"
+  },
+  {
+    "id": "mp_subbase",
+    "name": "Sub Base",
+    "artwork": "sub-base.jpg"
+  },
+  {
+    "id": "mp_terminal",
+    "name": "Terminal",
+    "artwork": "terminal.jpg"
+  },
+  {
+    "id": "mp_trailerpark",
+    "name": "Trailer Park",
+    "artwork": "trailer-park.jpg"
+  },
+  {
+    "id": "mp_underground",
+    "name": "Underground",
+    "artwork": "underground.jpg"
+  },
+  {
+    "id": "mp_underpass",
+    "name": "Underpass",
+    "artwork": "underpass.jpg"
+  },
+  {
+    "id": "mp_vacant",
+    "name": "Vacant",
+    "artwork": "vacant.jpg"
+  },
+  {
+    "id": "mp_village",
+    "name": "Village",
+    "artwork": "village.jpg"
+  },
+  {
+    "id": "mp_brecourt",
+    "name": "Wasteland",
+    "artwork": "wasteland.jpg"
+  },
+  {
+    "id": "mp_cargoship",
+    "name": "Wet Work",
+    "artwork": "wet-work.jpg"
+  },
+  {
+    "id": "mp_cargoship_sh",
+    "name": "Wet Work Small",
+    "artwork": "wet-work-small.jpg"
+  },
+  {
+    "id": "mp_crash_snow",
+    "name": "Winter Crash",
+    "artwork": "winter-crash.jpg"
+  },
+  {
+    "id": "mp_airport",
+    "name": "Terminal",
+    "artwork": "terminal.jpg"
+  },
+  {
+    "id": "mp_nuketown",
+    "name": "Nuketown",
+    "artwork": "nuketown.jpg"
+  },
+  {
+    "id": "mp_mission",
+    "name": "Mission",
+    "artwork": "mission.jpg"
+  },
+  {
+    "id": "mp_arkaden",
+    "name": "Arkaden",
+    "artwork": "arkaden.jpg"
+  },
+  {
+    "id": "mp_crossfire",
+    "name": "Crossfire",
+    "artwork": "crossfire.jpg"
+  }
+]
