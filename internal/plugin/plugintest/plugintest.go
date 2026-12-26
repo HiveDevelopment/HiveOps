@@ -109,6 +109,11 @@ func Main(m *testing.M) {
 // Write puts the plugin file into the plugins folder of a data directory.
 func Write(t *testing.T, data string, change func(*plugin.Definition)) string {
 	t.Helper()
+	// Explicit user-mode emulation runs this program, but the kernel cannot start a
+	// second one of the same foreign architecture. Native ARM64 runs these tests.
+	if os.Getenv("HIVEOPS_TEST_EMULATED") == "1" {
+		t.Skip("a plugin program cannot be started under explicit emulation")
+	}
 	self, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)

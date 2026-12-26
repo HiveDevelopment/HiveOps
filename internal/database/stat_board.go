@@ -54,6 +54,7 @@ type memoryCache[T any] struct {
 	mu      sync.Mutex
 	loads   *sync.WaitGroup
 	entries map[string]*cacheEntry[T]
+	empty   func(*T) bool
 }
 
 const (
@@ -62,6 +63,8 @@ const (
 	// A board is still shown while a new one is loading, up to this many times
 	// its usual age.
 	staleBoards = 10
+	// Nobody yet is kept only this long, so a new community sees its first player soon.
+	emptyMaxAge = time.Second
 )
 
 // CacheStats keeps leaderboards and the public player directory for maxAge until ctx
@@ -69,8 +72,8 @@ const (
 // database.
 func (s *Store) CacheStats(ctx context.Context, maxAge time.Duration) (wait func()) {
 	loads := &sync.WaitGroup{}
-	s.boards = &memoryCache[statBoard]{ctx: ctx, maxAge: maxAge, loads: loads, entries: map[string]*cacheEntry[statBoard]{}}
-	s.directory = &memoryCache[[]PublicPlayer]{ctx: ctx, maxAge: maxAge, loads: loads, entries: map[string]*cacheEntry[[]PublicPlayer]{}}
+	s.boards = &memoryCache[statBoard]{ctx: ctx, maxAge: maxAge, loads: loads, entries: map[string]*cacheEntry[statBoard]{}, empty: func(b *statBoard) bool { return len(b.players) == 0 }}
+	s.directory = &memoryCache[[]PublicPlayer]{ctx: ctx, maxAge: maxAge, loads: loads, entries: map[string]*cacheEntry[[]PublicPlayer]{}, empty: func(list *[]PublicPlayer) bool { return len(*list) == 0 }}
 	return loads.Wait
 }
 
@@ -133,8 +136,11 @@ func (c *memoryCache[T]) get(ctx context.Context, key string, read func(context.
 		c.entries[key] = e
 	}
 	e.used = time.Now()
-	have, loaded := e.value, e.loaded
-	if have != nil && time.Since(loaded) < c.maxAge {
+	have, loaded, maxAge := e.value, e.loaded, c.maxAge
+	if have != nil && c.empty(have) {
+		maxAge = min(maxAge, emptyMaxAge)
+	}
+	if have != nil && time.Since(loaded) < maxAge {
 		c.mu.Unlock()
 		return have, nil
 	}
@@ -163,7 +169,7 @@ func (c *memoryCache[T]) get(ctx context.Context, key string, read func(context.
 		}()
 	}
 	c.mu.Unlock()
-	if have != nil && time.Since(loaded) < staleBoards*c.maxAge {
+	if have != nil && time.Since(loaded) < staleBoards*maxAge {
 		return have, nil
 	}
 	select {

@@ -65,6 +65,8 @@ try {
     $url='http://'+$binding
     Healthy
     if((Docker @('exec',$container,'id','-u')) -eq '0'){throw 'Image unexpectedly runs as root.'}
+    # SQLite and the IW4MAdmin import need temporary files although the system is read-only.
+    $null=Docker @('exec',$container,'sh','-c','file=$(mktemp) && rm "$file"')
     $session=[Microsoft.PowerShell.Commands.WebRequestSession]::new()
     $null=Request '/api/auth/login' 'POST' @{username='container-owner';password=$password}
     $diagnostics=Request '/api/diagnostics'

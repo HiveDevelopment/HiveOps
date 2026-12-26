@@ -25,7 +25,9 @@ COPY --from=runtime-files /etc/group /etc/group
 COPY --from=runtime-files --chown=hiveops:hiveops /data /data
 COPY --from=backend /out/hiveops /usr/local/bin/hiveops
 USER hiveops
-ENV HIVEOPS_LISTEN=0.0.0.0:8080 HIVEOPS_DATA_DIR=/data
+# With a read-only system, /data is the only place for temporary files. SQLite needs
+# them for large sorts and the IW4MAdmin import for a working copy.
+ENV HIVEOPS_LISTEN=0.0.0.0:8080 HIVEOPS_DATA_DIR=/data TMPDIR=/data
 EXPOSE 8080
 VOLUME ["/data"]
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s CMD ["hiveops", "--healthcheck"]

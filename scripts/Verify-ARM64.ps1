@@ -52,12 +52,12 @@ try {
             $packagePath=if($package -eq 'web'){'./web'}elseif($package -eq 'cmd/hiveops'){'./cmd/hiveops'}else{'./internal/'+$package}
             & go test -c -o $path $packagePath
             if($LASTEXITCODE -ne 0){throw ('ARM64 test compilation failed: '+$package)}
-            $null=Docker @('run','--rm','--label',"$label=$token",'--network=none','--memory=1g','--cpus=2','--pids-limit=128','--mount',"type=bind,source=$fixture,target=/tests,readonly",'--entrypoint=/usr/bin/qemu-aarch64',$helper,('/tests/'+$name),'-test.timeout=5m') 360
+            $null=Docker @('run','--rm','--label',"$label=$token",'--network=none','--memory=1g','--cpus=2','--pids-limit=128','--env','HIVEOPS_TEST_EMULATED=1','--mount',"type=bind,source=$fixture,target=/tests,readonly",'--entrypoint=/usr/bin/qemu-aarch64',$helper,('/tests/'+$name),'-test.timeout=5m') 360
             $executed++
             Write-Output ('PASS ARM64 emulated suite: '+$package)
         }
     }
-    [pscustomobject]@{Result='PASS';Image=$imageID;ImagePlatform=$platform;ExecutableSHA256=$binaryHash;ExecutableMachine='ELF64/AArch64';Execution='QEMU user-mode on AMD64';EngineArchitecture=$engineArchitecture;Emulator=($emulator -split "`n")[0];NativeARM64Hardware=$false;FunctionalSuites=$executed;ShadowDefault=$true}|ConvertTo-Json
+    [pscustomobject]@{Result='PASS';Image=$imageID;ImagePlatform=$platform;ExecutableSHA256=$binaryHash;ExecutableMachine='ELF64/AArch64';Execution='QEMU user-mode on AMD64';EngineArchitecture=$engineArchitecture;Emulator=($emulator -split "`n")[0];NativeARM64Hardware=$false;FunctionalSuites=$executed;PluginPrograms='not run under emulation; see the native ARM64 job';ShadowDefault=$true}|ConvertTo-Json
 } finally {
     Pop-Location
     foreach($name in $saved.Keys){if($null -eq $saved[$name]){Remove-Item ('Env:'+$name) -ErrorAction SilentlyContinue}else{Set-Item ('Env:'+$name) $saved[$name]}}

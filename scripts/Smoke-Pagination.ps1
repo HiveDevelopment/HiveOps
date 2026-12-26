@@ -33,7 +33,8 @@ try {
             if ($null -eq $entry[1]) { Remove-Item ('Env:'+$entry[0]) -ErrorAction SilentlyContinue } else { Set-Item ('Env:'+$entry[0]) $entry[1] }
         }
     }
-    for ($attempt=0;$attempt -lt 40;$attempt++) { $players=Request '/api/public/players?page=1&page_size=1&q=Player';if ($players.total -eq 2) { break };Start-Sleep -Milliseconds 100 }
+    # A list that already holds players may be a minute old, by design.
+    for ($attempt=0;$attempt -lt 150;$attempt++) { $players=Request '/api/public/players?page=1&page_size=1&q=Player';if ($players.total -eq 2) { break };Start-Sleep -Milliseconds 500 }
     if ($players.total -ne 2 -or -not $players.has_next) { throw 'Player pagination not ready.' }
     $next=Request '/api/public/players?page=2&page_size=1&q=Player'
     if ($next.total -ne 2 -or $next.has_next -or $next.items[0].id -eq $players.items[0].id) { throw 'Player traversal failed.' }

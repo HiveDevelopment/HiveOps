@@ -158,3 +158,51 @@ func TestPublicDirectoryCache(t *testing.T) {
 	cancel()
 	wait()
 }
+
+// The first player of a new community must not wait for the usual age of the list.
+func TestEmptyDirectoryIsRenewedSoon(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	s, err := Open(ctx, config.Config{Provider: "sqlite", DataDir: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.DB.Close()
+	exec := func(query string) {
+		t.Helper()
+		if _, err := s.DB.Exec(query); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec(`PRAGMA foreign_keys=OFF`)
+	exec(`INSERT INTO game_servers(id,name,address,port,game,created_at) VALUES('a','a','a',1,'iw4x',1)`)
+	exec(`INSERT INTO server_publication(server_id,published,chat,roster,profiles,join_link) VALUES('a',1,1,1,1,1)`)
+	if _, err = s.PlayerHistoryReady(ctx); err != nil {
+		t.Fatal(err)
+	}
+	exec(`UPDATE player_history_progress SET cursor_sequence=through_sequence`)
+	wait := s.CacheStats(ctx, time.Hour)
+	defer func() { cancel(); wait() }()
+	count := func() int {
+		t.Helper()
+		list, err := s.PublicPlayers(ctx, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		board, err := s.Leaderboard(ctx, StatScope{}, "kills", false, "", 1, 10)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(list) + len(board.Items)
+	}
+	if n := count(); n != 0 {
+		t.Fatal(n)
+	}
+	exec(`INSERT INTO player_observations(event_id,player_id,server_id,game,guid,name,observed_at,sequence) VALUES('e','p1','a','iw4x','g1','One',1,1)`)
+	exec(`INSERT INTO player_stats(server_id,player_id,guid,name,kills,deaths,first_at,last_at) VALUES('a','p1','g1','One',1,1,1,1)`)
+	for until := time.Now().Add(10 * time.Second); count() != 2; time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(until) {
+			t.Fatal("the first player stays hidden")
+		}
+	}
+}

@@ -11,7 +11,7 @@ COPY --from=application /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-cer
 COPY --from=application /usr/local/bin/hiveops /usr/local/lib/hiveops-arm64
 RUN printf '#!/bin/sh\nexec /usr/bin/qemu-aarch64 /usr/local/lib/hiveops-arm64 "$@"\n' > /usr/local/bin/hiveops && chmod 0755 /usr/local/bin/hiveops
 USER hiveops
-ENV HIVEOPS_LISTEN=0.0.0.0:8080 HIVEOPS_DATA_DIR=/data
+ENV HIVEOPS_LISTEN=0.0.0.0:8080 HIVEOPS_DATA_DIR=/data TMPDIR=/data
 EXPOSE 8080
 VOLUME ["/data"]
 HEALTHCHECK --interval=30s --timeout=10s --start-period=10s CMD ["hiveops", "--healthcheck"]

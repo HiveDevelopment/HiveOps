@@ -117,7 +117,7 @@ func OpenCopy(ctx context.Context, path string) (*sql.DB, func(), error) {
 	if wal, err := os.Stat(path + "-wal"); err == nil && wal.Size() > 0 {
 		dir, err := os.MkdirTemp("", "hiveops-import-")
 		if err != nil {
-			return nil, nil, errors.New("create a private working folder failed")
+			return nil, nil, errors.New("create a private working folder failed; the temporary folder of this system cannot be written (TMPDIR names another one)")
 		}
 		cleanup = func() { os.RemoveAll(dir) }
 		for _, suffix := range []string{"", "-wal"} {
