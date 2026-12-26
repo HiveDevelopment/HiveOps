@@ -37,7 +37,7 @@ func (f *statFeed) add(server, source string, lines ...string) {
 				kind = k
 			}
 		}
-		rows = append(rows, Event{ID: fmt.Sprintf("stats-%s-%d", source, f.n), ServerID: server, SourceID: source, Position: next.Position, Kind: kind, Payload: `{"raw_base64":"` + base64.StdEncoding.EncodeToString([]byte(line)) + `"}`, IngestedAt: f.at})
+		rows = append(rows, Event{ID: fmt.Sprintf("stats-%d", f.n), ServerID: server, SourceID: source, Position: next.Position, Kind: kind, Payload: `{"raw_base64":"` + base64.StdEncoding.EncodeToString([]byte(line)) + `"}`, IngestedAt: f.at})
 		next.Position++
 	}
 	if err := f.s.AppendEvents(ctx, cp, next, rows); err != nil {
