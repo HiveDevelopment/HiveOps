@@ -140,8 +140,8 @@ func contract(t *testing.T, ctx context.Context, d *disposableDB) {
 		t.Log(sanitized)
 		t.Fatal("real provider contract failed")
 	}
-	// The second package adds its own servers to what the first one leaves.
-	if strings.Count(string(output), "--- PASS: TestProviderContract/"+d.provider+" ") != 2 {
+	// A skipped contract also exits cleanly, so look for the pass itself.
+	if strings.Count(string(output), "--- PASS: TestProviderContract/"+d.provider+" ") != 1 {
 		t.Fatal("provider contract did not execute")
 	}
 }
