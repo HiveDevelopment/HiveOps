@@ -3,6 +3,7 @@ import type { LiveSecond } from '../api'
 import { camera, facing, onScreen, readDrawing, Walls, type V3 } from './drawing'
 import { bend, eyeHeight, fallen, follow, mood, pose } from './figure'
 import { behind, direct, Playback } from './playback'
+import { held, lie, move, readFigures, stand, straight, type Figures } from './soldier'
 
 // One wall across the way at x = 100, 200 wide and high, placed once.
 function wall(): ArrayBuffer {
@@ -99,4 +100,44 @@ describe('figures', () => {
     expect(bend([0, 0, 0], [500, 0, 0], 10, 10, [0, 0, 1]).every(Number.isFinite)).toBe(true)
   })
   it('look along the angles of the game', () => { const [x, y, z] = facing(90, 90); expect(x).toBeCloseTo(0); expect(y).toBeCloseTo(0); expect(z).toBeCloseTo(-1) })
+})
+
+describe('soldiers', () => {
+  // The joints of a body at rest, as the game's own have them.
+  const joints: V3[] = [[-3, 0, 37], [-3, 0, 48], [-3, 0, 52], [-3, 0, 61], [-2, 0, 64], [-3, 8, 57], [0, 16, 49], [8, 19, 44], [-3, -8, 57], [0, -16, 49], [8, -19, 44], [-3, 5, 37], [-4, 5, 20], [-7, 5, 5], [-3, -5, 37], [-4, -5, 20], [-7, -5, 5]]
+  const part = (tag: string) => ({ tag, first: 0, count: 3 }), soldier = { first: 0, count: 0, joints }
+  const f = {
+    corners: 0, indexes: 0, soldiers: [soldier, soldier], points: new Uint8Array(), places: new Uint32Array(), extras: [part('tag_acog_2'), part('tag_silencer'), part('tag_m203')],
+    weapons: { weapon_m4: { parts: ['tag_weapon', 'tag_foregrip', 'tag_sight_on', 'tag_sight_off'].map(part), tags: { tag_acog_2: [-6, 0, 1], tag_silencer: [13, 0, 0], tag_m203: [1, 0, -2] } }, weapon_usp: { parts: [part('tag_weapon')], tags: {} }, weapon_riot_shield_mp: { parts: [part('tag_riot_shield')], tags: {} } },
+  } as Figures
+  const tags = (id: string) => held(f, id)?.parts.map(p => p.part.tag).join(' ')
+  it('hold the weapon with what is on it', () => {
+    expect(tags('m4_mp')).toBe('tag_weapon tag_sight_on')
+    expect(tags('m4_acog_silencer_mp')).toBe('tag_weapon tag_sight_off tag_acog_2 tag_silencer')
+    expect(tags('gl_m4_mp')).toBe('tag_weapon tag_sight_on tag_m203')
+    expect(tags('m4_grip_mp')).toContain('tag_foregrip')
+    expect(held(f, 'm4_silencer_mp')!.parts[2]!.at).toEqual([13, 0, 0])
+    expect(tags('some_new_gun_mp')).toBe('tag_weapon tag_sight_on')
+    expect(tags('ak47_mp')).toBeUndefined(); expect(tags('none')).toBeUndefined()
+    expect(held(f, 'riotshield_mp')!.hold).toBe('shield'); expect(held(f, 'usp_akimbo_mp')!.both).toBe(true)
+  })
+  it('keep their form in every pose', () => {
+    for (const gun of ['m4_mp', 'usp_mp', 'usp_akimbo_mp', 'riotshield_mp', 'none']) for (const pitch of [-90, 0, 90]) for (const [crouch, prone] of [[0, 0], [1, 0], [0, 1], [0, 0.5]] as const) for (const lean of [0, 1]) for (const heading of [0, 2, 3.14]) {
+      const p = { slot: 0, x: 10, y: 20, z: 30, yaw: 90, pitch, crouch: false, prone: false, aiming: false, speed: lean * 200, heading }
+      const v = stand(soldier, p, { crouch, prone, aim: 0.5, stride: 2, lean }, held(f, gun))
+      expect([...v.joints, ...v.guns].every(straight)).toBe(true); expect([...v.joints.flat(2), ...v.muzzle].every(Number.isFinite)).toBe(true)
+      const head = move(v.joints[4]!, joints[4]!)[2] - 30
+      if (prone === 1) expect(head).toBeLessThan(25); else if (!prone) { expect(head).toBeGreaterThan(crouch ? 35 : 52); expect(head).toBeLessThan(crouch ? 52 : 68) }
+      // The shin hangs on the knee and the foot on the shin.
+      for (const at of [11, 14, 5, 8]) for (const k of [0, 1]) { const a = move(v.joints[at + k]!, joints[at + k + 1]!), b = move(v.joints[at + k + 1]!, joints[at + k + 1]!); expect(Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])).toBeLessThan(0.05) }
+    }
+    for (const gone of [0, 0.5, 1, 9]) expect(lie(soldier, [0, 1, 2, 3, 90, 0, 0], gone).joints.every(straight)).toBe(true)
+    expect(move(lie(soldier, [0, 0, 0, 0, 0, 0, 0], 1).joints[4]!, joints[4]!)[2]).toBeLessThan(15)
+  })
+  it('refuse a damaged file', () => {
+    expect(() => readFigures(new ArrayBuffer(8))).toThrow(); expect(() => readFigures(new ArrayBuffer(64))).toThrow()
+    const text = JSON.stringify({ corners: 1, indexes: 0, soldiers: [soldier, soldier], weapons: {}, extras: [] }).padEnd(4000), b = new Uint8Array(12 + 4000 + 16)
+    b.set(new TextEncoder().encode('HIVEFIG1')); new DataView(b.buffer).setUint32(8, 4000, true); b.set(new TextEncoder().encode(text), 12)
+    expect(readFigures(b.buffer).points).toHaveLength(16); expect(() => readFigures(b.buffer.slice(0, -4))).toThrow()
+  })
 })

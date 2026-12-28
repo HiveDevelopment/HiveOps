@@ -152,7 +152,16 @@ func TestLiveMatchAccess(t *testing.T) {
 	}
 	call("moderator", "GET", "/api/map-drawings/mp_rust", nil, 200)
 	call("", "GET", "/api/map-drawings/mp_rust", nil, 401)
-	for _, name := range []string{"mp_dome", "..%2fhiveops", "mp_rust.hivemap"} {
+	call("", "GET", "/api/public/live-figures", nil, 404)
+	if err = os.WriteFile(filepath.Join(drawings, "figures.hivefigures"), packed.Bytes(), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if body := call("", "GET", "/api/public/live-figures", nil, 200); body != packed.String() {
+		t.Fatal("wrong figures")
+	}
+	call("moderator", "GET", "/api/live-figures", nil, 200)
+	call("", "GET", "/api/live-figures", nil, 401)
+	for _, name := range []string{"mp_dome", "..%2fhiveops", "mp_rust.hivemap", "figures", "figures.hivefigures"} {
 		call("", "GET", "/api/public/map-drawings/"+name, nil, 404)
 	}
 }

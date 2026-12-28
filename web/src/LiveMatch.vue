@@ -9,6 +9,7 @@ import Icon from './Icon.vue'
 import { add, camera, facing, mix, mul, onScreen, readDrawing, size, sub, unit, Walls, type Drawing, type V3 } from './live/drawing'
 import { direct, Playback, type Kill } from './live/playback'
 import { eyeHeight, fallen, follow, mood, pose, type Mood } from './live/figure'
+import { held, lie, readFigures, stand, type Figures, type Held } from './live/soldier'
 import { css, looks, Scene, siteLook, type Body, type Streak } from './live/scene'
 const props = defineProps<{ server: string; name?: string; public?: boolean; profile: (id: string) => string }>()
 const emit = defineEmits<{ error: [error: unknown] }>()
@@ -43,6 +44,9 @@ let alive = true, frame = 0, before = 0, tick = 0, polling = false, visible = tr
 const moods = new Map<number, Mood>()
 const still = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
 const orbit = { yaw: 35, pitch: 32, far: 0, touched: false, centre: [0, 0, 0] as V3 }
+let figures: Figures | undefined, dressing = false
+const arms = new Map<string, Held | undefined>()
+const holds = (id = '') => { if (!arms.has(id)) arms.set(id, figures && held(figures, id)); return arms.get(id) }
 let eye: V3 | undefined, look: V3 = [0, 0, 0], since = 0, zoomed = 1
 
 async function poll() {
@@ -59,6 +63,17 @@ async function poll() {
     error.value = e instanceof Error ? e.message : t('The live match is unavailable.')
     if (e instanceof APIError && e.status === 401) emit('error', e)
   } finally { polling = false }
+}
+/** Soldiers and weapons, if the owner made them. Without them people are simple shapes. */
+async function dress() {
+  if (dressing) return
+  dressing = true
+  try {
+    const response = await fetch(`/api${base.value}/live-figures`, { credentials: 'same-origin' })
+    if (!response.ok || !alive) return
+    const v = readFigures(await response.arrayBuffer())
+    if (alive && scene) { scene.dress(v); arms.clear(); figures = v }
+  } catch { /* the simple shapes stay */ }
 }
 async function load(name: string) {
   map = asked = name; drawing = undefined; walls = undefined; scene?.show(); eye = undefined; orbit.far = 0; noDrawing.value = false; loadingMap.value = true
@@ -98,14 +113,16 @@ function step(at: number) {
 }
 
 function draw(dt: number, info?: LiveSecond) {
-  const people = play.people(), team = new Map((info?.players || []).map(p => [p.slot, p.team])), bodies: Body[] = [], streaks: Streak[] = []
+  const people = play.people(), guns = new Map((info?.players || []).map(p => [p.slot, p.weapon])), muzzles = new Map<number, V3>(), team = new Map((info?.players || []).map(p => [p.slot, p.team])), bodies: Body[] = [], streaks: Streak[] = []
   const teamOf = (slot: number) => { const v = info?.team_based === false ? 'none' : team.get(slot); return v === 'allies' || v === 'axis' ? v : 'none' }
   if (mode.value === 'auto') { const next = direct(play, chosen.value, since); if (next !== chosen.value) { chosen.value = next; since = play.now } }
   const watched = people.find(p => p.slot === chosen.value), close = mode.value !== 'around'
   for (const p of people) {
     let m = moods.get(p.slot); if (!m) { m = mood(); moods.set(p.slot, m) }
     follow(m, p, dt)
-    if (!(mode.value === 'eyes' && p === watched)) bodies.push({ limbs: pose(p, m), team: teamOf(p.slot), strength: 1, chosen: p.slot === chosen.value })
+    const side = teamOf(p.slot), gun = holds(guns.get(p.slot)), stance = figures && stand(figures.soldiers[side === 'axis' ? 1 : 0]!, p, m, gun)
+    if (stance) muzzles.set(p.slot, stance.muzzle)
+    if (!(mode.value === 'eyes' && p === watched)) bodies.push({ ...(stance ? { soldier: { which: side === 'axis' ? 1 : 0, stance, held: gun } } : { limbs: pose(p, m) }), team: side, strength: 1, chosen: p.slot === chosen.value })
   }
   // Everybody stands on a cell of the hive.
   for (const p of people) {
@@ -117,17 +134,18 @@ function draw(dt: number, info?: LiveSecond) {
     const gone = play.now - k.at
     if (gone < 0 || gone > 5000) continue
     const place = play.lastSeen(k.victim, k.at)
-    if (place) bodies.push({ limbs: fallen(place, gone / 450), team: teamOf(k.victim), strength: Math.min(1, (5000 - gone) / 1500) * 0.7, chosen: false })
+    const side = teamOf(k.victim), which = side === 'axis' ? 1 : 0
+    if (place) bodies.push({ ...(figures ? { soldier: { which, stance: lie(figures.soldiers[which]!, place, gone / 600), held: holds(k.whom?.weapon) } } : { limbs: fallen(place, gone / 450) }), team: side, strength: Math.min(1, (5000 - gone) / 1500) * 0.7, chosen: false })
   }
   for (const s of play.shots) {
     const gone = play.now - s.at
     if (gone < 0 || gone > 220) continue
     const by = people.find(p => p.slot === s.slot); if (!by) continue
-    const m = moods.get(s.slot)!, from: V3 = [by.x, by.y, by.z + eyeHeight(m) - 6], way = facing(by.yaw, by.pitch)
+    const m = moods.get(s.slot)!, from: V3 = muzzles.get(s.slot) || [by.x, by.y, by.z + eyeHeight(m) - 6], way = facing(by.yaw, by.pitch)
     let to: V3
     const hit = s.victim >= 0 ? play.lastSeen(s.victim, s.at) : undefined
     if (hit) to = [hit[1]!, hit[2]!, hit[3]! + 40]; else to = add(from, mul(way, walls ? walls.reach(from, way, 5000) : 2000))
-    streaks.push({ from: add(from, mul(way, 26)), to, team: teamOf(s.slot), strength: 1 - gone / 220 })
+    streaks.push({ from: muzzles.has(s.slot) ? from : add(from, mul(way, 26)), to, team: teamOf(s.slot), strength: 1 - gone / 220 })
   }
 
   // The camera.
@@ -139,9 +157,10 @@ function draw(dt: number, info?: LiveSecond) {
     waiting.value = ''
     if (mode.value === 'eyes') { goal = head; target = add(head, mul(way, 100)); fov = 70 - 25 * m.aim }
     else {
-      const back = unit(add(mul(facing(watched.yaw, watched.pitch * 0.4), -1), [0, 0, 0.28])), top = add(head, [0, 0, 12])
-      const room = walls ? walls.reach(top, back, 175 * zoomed + 12) - 12 : 175 * zoomed
-      goal = add(top, mul(back, Math.max(25, room))); target = add(top, mul(way, 160))
+      // From behind and from the right, where the weapon is held.
+      const back = unit(add(mul(facing(watched.yaw + 52, watched.pitch * 0.4), -1), [0, 0, 0.24])), top = add(head, [0, 0, 12])
+      const room = walls ? walls.reach(top, back, 125 * zoomed + 12) - 12 : 125 * zoomed
+      goal = add(top, mul(back, Math.max(25, room))); target = add(add(top, mul(way, 80)), [0, 0, -18])
     }
   } else if (close && eye && chosen.value >= 0) {
     goal = eye; target = look
@@ -177,7 +196,7 @@ function draw(dt: number, info?: LiveSecond) {
 
 function start() {
   if (!shown.value || frame) return
-  if (!scene && canvas.value) try { scene = new Scene(canvas.value); if (drawing) scene.show(drawing) } catch (e) { broken.value = e instanceof Error ? e.message : t('This browser cannot show the 3D view.') }
+  if (!scene && canvas.value) try { scene = new Scene(canvas.value); if (drawing) scene.show(drawing); if (figures) scene.dress(figures); else void dress() } catch (e) { broken.value = e instanceof Error ? e.message : t('This browser cannot show the 3D view.') }
   before = 0; frame = requestAnimationFrame(step); void poll()
 }
 function setNode(slot: number, node: unknown) { if (node instanceof HTMLElement) nodes.set(slot, node); else nodes.delete(slot) }
@@ -240,7 +259,7 @@ onUnmounted(() => { alive = false; clearInterval(timer); cancelAnimationFrame(fr
       </div>
       <aside v-if="second" class="roster"><section v-for="team in teams" :key="team.id" :class="team.id"><header><h3>{{ team.name }}</h3><strong v-if="second.team_based">{{ (team.id === 'axis' ? second.axis : second.allies).toLocaleString() }}</strong></header>
         <p class="columns"><span>{{ t('Player') }}</span><small>{{ t('Kills') }}</small><small>{{ t('Deaths') }}</small></p>
-        <ul><li v-for="p in team.players" :key="p.slot"><button :aria-pressed="mode !== 'around' && chosen === p.slot" :aria-label="`${t('Watch')}: ${playerName(p)}`" @click="watchPlayer(p.slot)"><span>{{ playerName(p) }}<small v-if="p.bot">{{ t('Bot') }}</small></span><b>{{ p.kills }}</b><b>{{ p.deaths }}</b></button><a v-if="p.player_id && profile(p.player_id)" :href="profile(p.player_id)" :aria-label="`${t('View profile')}: ${playerName(p)}`" :title="t('View profile')"><Icon name="arrow" :size="14" /></a></li></ul>
+        <ul><li v-for="p in team.players" :key="p.slot"><button :aria-pressed="mode !== 'around' && chosen === p.slot" :aria-label="`${t('Watch')}: ${playerName(p)}`" @click="watchPlayer(p.slot)"><span>{{ playerName(p) }}</span><small v-if="p.bot">{{ t('Bot') }}</small><b>{{ p.kills }}</b><b>{{ p.deaths }}</b></button><a v-if="p.player_id && profile(p.player_id)" :href="profile(p.player_id)" :aria-label="`${t('View profile')}: ${playerName(p)}`" :title="t('View profile')"><Icon name="arrow" :size="14" /></a></li></ul>
         <p v-if="!team.players.length" class="muted">{{ t('Nobody is here right now.') }}</p></section></aside>
       <div class="tools">
         <div class="cameras" role="group" :aria-label="t('Camera')"><button v-for="[id, label] in names" :key="id" :aria-pressed="mode === id" @click="pick(id)">{{ t(label) }}</button></div>
@@ -260,9 +279,9 @@ canvas{position:absolute;inset:0;display:block;width:100%;height:100%}canvas:foc
 .names small,.roster li small{margin-left:6px;padding:0 4px;border:1px solid currentColor;border-radius:4px;font-size:9px;font-weight:600;opacity:.75}.roster li small{color:var(--muted)}
 .feed{position:absolute;left:16px;bottom:16px;display:grid;justify-items:start;gap:5px;margin:0;padding:0;list-style:none;font-size:12px;pointer-events:none}.feed li{display:flex;align-items:center;gap:9px;padding:4px 11px;border-left:3px solid var(--line);border-radius:0 6px 6px 0;background:#0b0d0fd0}.feed img{height:18px;max-width:58px;object-fit:contain}.head{font-size:11px;opacity:.8}
 .notice{position:absolute;left:50%;top:46%;transform:translate(-50%,-50%);max-width:80%;margin:0;padding:10px 16px;border:1px solid var(--line);border-radius:8px;background:#0b0d0fe0;text-align:center;font-weight:600}.hint{position:absolute;right:16px;top:14px;max-width:min(60%,420px);margin:0;font-size:12px;text-align:right;opacity:.8}
-.roster{order:1;padding:16px 14px;border-top:1px solid var(--border);display:grid;gap:24px;align-content:start;min-width:0}.roster header{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:0 10px 8px;border-bottom:2px solid var(--muted)}.roster .allies header{border-color:var(--allies)}.roster .axis header{border-color:var(--axis)}.roster h3{margin:0;font-size:13px}.roster strong{font-size:26px;line-height:1;letter-spacing:-.6px;font-variant-numeric:tabular-nums}.columns{display:flex;margin:8px 0 2px;padding:0 36px 0 10px;font-size:10px;color:var(--muted)}.columns span{flex:1}.columns small{width:46px;text-align:right;font-size:10px}.roster ul{margin:0;padding:0;list-style:none}.roster li{display:flex;align-items:center;gap:2px;padding-right:0}.roster li button{flex:1;min-width:0;justify-content:flex-start;gap:0;padding:7px 10px;border-color:transparent;background:transparent;font-size:13px}.roster li button:hover{background:var(--hover)}.roster li button[aria-pressed=true]{border-color:var(--accent-strong);color:var(--accent)}.roster li span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}.roster b{width:46px;flex:none;text-align:right;font-variant-numeric:tabular-nums}.roster li a{flex:none;display:grid;place-items:center;width:24px;height:28px;border-radius:6px;color:var(--muted)}.roster li a:hover{color:var(--accent);background:var(--hover)}.roster li:not(:has(a)){padding-right:26px}
+.roster{order:1;padding:16px 14px;border-top:1px solid var(--border);display:grid;grid-template-columns:minmax(0,1fr);gap:24px;align-content:start;min-width:0}.roster header{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:0 10px 8px;border-bottom:2px solid var(--muted)}.roster .allies header{border-color:var(--allies)}.roster .axis header{border-color:var(--axis)}.roster h3{margin:0;font-size:13px}.roster strong{font-size:26px;line-height:1;letter-spacing:-.6px;font-variant-numeric:tabular-nums}.columns{display:flex;margin:8px 0 2px;padding:0 36px 0 10px;font-size:10px;color:var(--muted)}.columns span{flex:1}.columns small{width:42px;text-align:right;font-size:10px}.roster ul{margin:0;padding:0;list-style:none}.roster li{display:flex;align-items:center;gap:2px;padding-right:0}.roster li button{flex:1;min-width:0;justify-content:flex-start;gap:0;padding:7px 10px;border-color:transparent;background:transparent;font-size:13px}.roster li button:hover{background:var(--hover)}.roster li button[aria-pressed=true]{border-color:var(--accent-strong);color:var(--accent)}.roster li b:first-of-type{margin-left:auto}.roster li small{flex:none}.roster li span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}.roster b{width:42px;flex:none;text-align:right;font-variant-numeric:tabular-nums}.roster li a{flex:none;display:grid;place-items:center;width:24px;height:28px;border-radius:6px;color:var(--muted)}.roster li a:hover{color:var(--accent);background:var(--hover)}.roster li:not(:has(a)){padding-right:26px}
 .tools{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;padding:10px 14px;border-top:1px solid var(--border);background:var(--subtle)}.cameras{display:flex;flex-wrap:wrap;gap:4px}.cameras button{padding:7px 13px;border-color:transparent;background:transparent;font-size:13px;font-weight:600;color:var(--muted)}.cameras button:hover{color:var(--text);background:var(--hover)}.cameras button[aria-pressed=true]{background:var(--accent-strong);color:var(--accent-text)}.tools label{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted)}.tools select{width:auto;max-width:170px;padding:6px 9px;font-size:12px}
-@container (min-width:900px){.body{grid-template-columns:minmax(0,1fr) 280px}.roster{grid-column:2;grid-row:1;border-top:0;border-left:1px solid var(--border);overflow-y:auto;max-height:clamp(360px,56vh,760px)}.tools{grid-column:1/-1;grid-row:2}.brief{display:none}.push{margin-left:auto}}
+@container (min-width:900px){.body{grid-template-columns:minmax(0,1fr) 310px}.roster{grid-column:2;grid-row:1;border-top:0;border-left:1px solid var(--border);overflow-y:auto;max-height:clamp(360px,56vh,760px)}.tools{grid-column:1/-1;grid-row:2}.brief{display:none}.push{margin-left:auto}}
 .live.fill .body,.live:fullscreen .body{grid-template-rows:minmax(0,1fr) auto}.live.fill .stage,.live:fullscreen .stage{height:auto;min-height:0}.live.fill .roster,.live:fullscreen .roster{max-height:none}
 @container (max-width:899px){.live.fill .roster,.live:fullscreen .roster{display:none}}
 @container (max-width:720px){.bar{flex-wrap:wrap;padding:12px 14px}.feed{left:10px;bottom:10px}.feed li:nth-last-child(n+4){display:none}}

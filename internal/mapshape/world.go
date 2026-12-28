@@ -187,41 +187,89 @@ func (z zone) findModels(size int) []model {
 }
 
 func (z zone) model(at, count, size int) (model, int, bool) {
+	m := model{bounds: emptyBox()}
+	surfaces, after, ok := z.surfaces(at, count, size, nil)
+	if !ok {
+		return m, 0, false
+	}
+	for _, s := range surfaces {
+		for t := range s.triangles {
+			var v triangle
+			for c := range 3 {
+				if v[c] = z.vec(s.vertexAt + z.u16(s.indexAt+6*t+2*c)*modelVertex); !v[c].finite(1 << 16) {
+					return m, 0, false
+				}
+				m.bounds.take(v[c])
+			}
+			m.triangles = append(m.triangles, v)
+		}
+	}
+	return m, after, true
+}
+
+// surface is one piece of a model: where its corners and triangles are in the
+// file, and which bones move it. The corners that bend come first, by how many
+// bones they follow, and then those that follow a single bone, in groups.
+type surface struct {
+	vertices, vertexAt, triangles, indexAt int
+	blended                                [4]int
+	blendAt                                int
+	groups                                 [][2]int // bone and number of corners
+}
+
+// surfaces reads the pieces of a model that start at a place in the file. Some
+// files keep equal data only once and refer to it. That can be followed when all
+// models of the file are read in order, with what they shared so far.
+func (z zone) surfaces(at, count, size int, known *shared) ([]surface, int, bool) {
 	width := 64
 	if size == 8 {
 		width = 88
 	}
-	m, data := model{bounds: emptyBox()}, at+count*width
+	result, data := make([]surface, 0, count), at+count*width
+	if !z.has(at, count*width) {
+		return nil, 0, false
+	}
 	for i := range count {
 		s := at + i*width
-		vertices, triangles := z.u16(s+2), z.u16(s+4)
+		v := surface{vertices: z.u16(s + 2), triangles: z.u16(s + 4)}
 		// Where each field is, for both sizes.
 		indexAt, blendAt, blend, vertexAt, lists, listAt := s+12, s+16, s+24, s+28, s+32, s+36
 		if size == 8 {
 			indexAt, blendAt, blend, vertexAt, lists, listAt = s+16, s+24, s+32, s+40, s+48, s+56
 		}
-		if !z.has(s, width) || vertices < 3 || triangles == 0 || !z.follows(indexAt, size) || !z.follows(vertexAt, size) || z.u32(lists) > 256 {
-			return m, 0, false
+		if v.vertices < 3 || v.triangles == 0 || z.u32(lists) > 256 || known == nil && (!z.follows(indexAt, size) || !z.follows(vertexAt, size)) {
+			return nil, 0, false
 		}
 		if z.follows(blend, size) {
-			data += 2 * (z.u16(blendAt) + 3*z.u16(blendAt+2) + 5*z.u16(blendAt+4) + 7*z.u16(blendAt+6))
+			v.blendAt = data
+			for k := range v.blended {
+				v.blended[k] = z.u16(blendAt + 2*k)
+				data += 2 * (2*k + 1) * v.blended[k]
+			}
 		}
-		first := data
-		if !z.has(first, vertices*modelVertex) || !z.signed(first) || !z.signed(first+(vertices-1)*modelVertex) {
-			return m, 0, false
+		if n := v.vertices * modelVertex; z.follows(vertexAt, size) {
+			v.vertexAt = data
+			data += n
+			known.addCorners(v.vertexAt, n)
+		} else if v.vertexAt = known.corners.find(z.u32(vertexAt), cornerBlock, n); v.vertexAt < 0 {
+			return nil, 0, false
 		}
-		data += vertices * modelVertex
+		if !z.has(v.vertexAt, v.vertices*modelVertex) || !z.signed(v.vertexAt) || !z.signed(v.vertexAt+(v.vertices-1)*modelVertex) {
+			return nil, 0, false
+		}
 		if n := int(z.u32(lists)); n > 0 && z.follows(listAt, size) {
 			list := data
 			data += n * (8 + size)
 			for k := range n {
-				if !z.follows(list+k*(8+size)+8, size) {
+				group := list + k*(8+size)
+				v.groups = append(v.groups, [2]int{z.u16(group) / 64, z.u16(group + 2)})
+				if !z.follows(group+8, size) {
 					continue
 				}
 				// A search tree: place, scale, nodes and leaves.
 				nodes, leaves := int(z.u32(data+24)), int(z.u32(data+24+2*size))
 				if nodes > 1<<20 || leaves > 1<<20 {
-					return m, 0, false
+					return nil, 0, false
 				}
 				tree := data
 				data += 24 + 4*size
@@ -233,26 +281,24 @@ func (z zone) model(at, count, size int) (model, int, bool) {
 				}
 			}
 		}
-		if !z.has(data, 6*triangles) {
-			return m, 0, false
+		if n := 6 * v.triangles; z.follows(indexAt, size) {
+			v.indexAt = data
+			data += n
+			known.addIndexes(v.indexAt, n)
+		} else if v.indexAt = known.indexes.find(z.u32(indexAt), indexBlock, n); v.indexAt < 0 {
+			return nil, 0, false
 		}
-		for t := range triangles {
-			var v triangle
-			for c := range 3 {
-				n := z.u16(data + 6*t + 2*c)
-				if n >= vertices {
-					return m, 0, false
-				}
-				if v[c] = z.vec(first + n*modelVertex); !v[c].finite(1 << 16) {
-					return m, 0, false
-				}
-				m.bounds.take(v[c])
+		if !z.has(v.indexAt, 6*v.triangles) {
+			return nil, 0, false
+		}
+		for t := range 3 * v.triangles {
+			if z.u16(v.indexAt+2*t) >= v.vertices {
+				return nil, 0, false
 			}
-			m.triangles = append(m.triangles, v)
 		}
-		data += 6 * triangles
+		result = append(result, v)
 	}
-	return m, data, true
+	return result, data, true
 }
 
 type placement struct {

@@ -96,15 +96,24 @@ func (a *API) mapDrawing(w http.ResponseWriter, r *http.Request) {
 		fail(w, 404, "no drawing of this map")
 		return
 	}
-	f, err := os.Open(filepath.Join(a.config.DataDir, mapshape.Folder, name+mapshape.Extension))
+	a.drawing(w, r, name+mapshape.Extension, "no drawing of this map")
+}
+
+// liveFigures serves the soldiers and weapons that were drawn with the maps.
+func (a *API) liveFigures(w http.ResponseWriter, r *http.Request) {
+	a.drawing(w, r, mapshape.FiguresFile, "no soldiers were drawn")
+}
+
+func (a *API) drawing(w http.ResponseWriter, r *http.Request, file, missing string) {
+	f, err := os.Open(filepath.Join(a.config.DataDir, mapshape.Folder, file))
 	if err != nil {
-		fail(w, 404, "no drawing of this map")
+		fail(w, 404, missing)
 		return
 	}
 	defer f.Close()
 	info, err := f.Stat()
 	if err != nil || !info.Mode().IsRegular() {
-		fail(w, 404, "no drawing of this map")
+		fail(w, 404, missing)
 		return
 	}
 	w.Header().Set("Content-Type", "application/octet-stream")

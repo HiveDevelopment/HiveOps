@@ -60,7 +60,8 @@ func find(folder string) (map[string][]string, error) {
 	return result, walk(folder, depth)
 }
 
-// Build draws every map found under a copy of the game and saves the drawings.
+// Build draws every map found under a copy of the game, and its soldiers and
+// weapons, and saves the drawings.
 // The game files are only read.
 func Build(ctx context.Context, game, data string, report io.Writer) error {
 	files, err := find(game)
@@ -73,6 +74,14 @@ func Build(ctx context.Context, game, data string, report io.Writer) error {
 	target := filepath.Join(data, Folder)
 	if err = os.MkdirAll(target, 0o750); err != nil {
 		return err
+	}
+	// Without them the live match shows simple shapes, so this may fail.
+	if v, data, err := drawFigures(ctx, game); err != nil {
+		fmt.Fprintf(report, "%-24s not drawn: %v\n", "soldiers and weapons", err)
+	} else if err = save(filepath.Join(target, FiguresFile), data); err != nil {
+		return err
+	} else {
+		fmt.Fprintf(report, "%-24s %d weapons, %d KB\n", "soldiers and weapons", len(v.Weapons), len(data)/1024)
 	}
 	names := []string{}
 	for name := range files {

@@ -2,6 +2,8 @@
 
 ## 0.3.0-dev — unreleased
 
+- Players in the 3D live match are soldiers holding the weapon they really use, with its attachments, taken from your own game files. Run `hiveops --map-drawings` again to get them; until then players stay simple shapes.
+- Fixed the player list beside the 3D live match, which cut off large scores and scrolled sideways.
 - The 3D live match and the live radar show bots too, marked as bots, even when bots are left out of player lists. Lists, counts and leaderboards follow the setting as before. The game script did not change.
 - The Game script page no longer says “Not working” for every server in shadow mode. HiveOps does not ask the script anything there, and the page says so; the 3D live match has its own state and works in shadow mode.
 - Every published server has a page of its own on the public website, such as `/servers/<id>`, opened from its card in the servers list, from the search and from its banner. It shows the 3D live match if the owner shows it, the players, chat and player history with the latest maps, and the leaderboard of that server if it publishes player profiles and no plugin stands in for the leaderboard. Links to these pages have a preview, and they are in the sitemap. The `/live/` links lead there.
