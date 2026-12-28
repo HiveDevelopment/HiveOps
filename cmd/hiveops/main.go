@@ -23,6 +23,7 @@ import (
 	"github.com/HiveSoftware/HiveOps/internal/gamescript"
 	"github.com/HiveSoftware/HiveOps/internal/httpapi"
 	"github.com/HiveSoftware/HiveOps/internal/ingestion"
+	"github.com/HiveSoftware/HiveOps/internal/mapshape"
 	"github.com/HiveSoftware/HiveOps/internal/moderation"
 	"github.com/HiveSoftware/HiveOps/internal/monitor"
 	"github.com/HiveSoftware/HiveOps/internal/notify"
@@ -70,9 +71,10 @@ func run(log *slog.Logger) error {
 	relayToken := flag.String("relay-token-file", "", "protected bearer token file for relay mode")
 	relayListen := flag.String("relay-listen", "127.0.0.1:8090", "relay HTTP listen address; use a TLS reverse proxy for remote access")
 	generateLogToken := flag.String("generate-log-token", "", "create a new protected remote log token file and exit")
+	mapDrawings := flag.String("map-drawings", "", "read the maps in this copy of the game and save line drawings of them for the live match view")
 	flag.Parse()
 	modes := 0
-	for _, active := range []bool{*setup, *reset, *resetTwoFactor, *importLog != "", oldAdmin.path != "" || oldAdmin.dsnFile != "", *pluginCommand != "", *healthcheck, *credentialKeyFile != "", *rconKeyDirectory != "", *relay, *generateLogToken != "", *checkConfig, *backupSQLite != "", *verifyBackup != "", *restoreSQLite != ""} {
+	for _, active := range []bool{*setup, *reset, *resetTwoFactor, *importLog != "", oldAdmin.path != "" || oldAdmin.dsnFile != "", *pluginCommand != "", *mapDrawings != "", *healthcheck, *credentialKeyFile != "", *rconKeyDirectory != "", *relay, *generateLogToken != "", *checkConfig, *backupSQLite != "", *verifyBackup != "", *restoreSQLite != ""} {
 		if active {
 			modes++
 		}
@@ -167,6 +169,11 @@ func run(log *slog.Logger) error {
 		ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer cancel()
 		return importIW4MAdmin(ctx, c, oldAdmin, os.Stdout)
+	}
+	if *mapDrawings != "" {
+		ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer cancel()
+		return mapshape.Build(ctx, *mapDrawings, c.DataDir, os.Stdout)
 	}
 	if *pluginCommand != "" {
 		ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -436,6 +443,7 @@ func serve(parent context.Context, c config.Config, log *slog.Logger) (restart b
 	commands.Attach(commander, moderator, stop)
 	commands.Script(scripts.Enabled)
 	scripts.Attach(commander, moderator, tailers.HealthyServer)
+	scripts.FollowLive(c.LogSources)
 	chatCtx, stopChat := context.WithCancel(ctx)
 	chatStopped := make(chan struct{})
 	go func() { defer close(chatStopped); commands.Run(chatCtx) }()

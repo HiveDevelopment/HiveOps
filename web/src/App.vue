@@ -217,7 +217,7 @@ onMounted(async () => {
         <ChatCommands v-else-if="page === 'commands'" :owner="user.role === 'owner'" :servers="servers" @error="showError" />
         <Reports v-else-if="page === 'reports'" :servers="servers" @error="showError" />
         <Protection v-else-if="page === 'protection' && user.role !== 'viewer'" :role="user.role" :servers="servers" @error="showError" />
-        <LiveRadar v-else-if="page === 'radar'" :role="user.role" :servers="servers" @error="showError" />
+        <LiveRadar v-else-if="page === 'radar'" :part="route.part" :role="user.role" :servers="servers" @error="showError" />
         <CheatDetection v-else-if="page === 'cheats'" :role="user.role" :servers="servers" @error="showError" />
         <GameScript v-else-if="page === 'script' && user.role === 'owner'" @error="showError" />
         <Plugins v-else-if="page === 'plugins' && user.role === 'owner'" @error="showError" />

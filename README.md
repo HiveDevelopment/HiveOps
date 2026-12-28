@@ -28,7 +28,7 @@ Implemented today:
 - Your own website name, logo, colours and themes, festive looks such as snow or Halloween, an about page, server banners, four languages, player tags, chat search and a settings page.
 - One search bar for the whole website, limited to what the reader's role and server grants allow; visitors find published players and servers.
 - A leaderboard and player statistics: kills, deaths, K/D, streaks, weapons, hit locations and personal bests from the game log; wins, losses and accuracy with the game script.
-- An optional script for IW4x servers with teleport and other in-game admin commands, a live radar, cheat detection and the log delay. Off until an owner enables it for a server, and never yet tried in the real game.
+- An optional script for IW4x servers with teleport and other in-game admin commands, a live radar, a 3D live match, cheat detection and the log delay. Off until an owner enables it for a server, and never yet tried in the real game.
 - Optional plugins: your own text commands such as `!discord` come with HiveOps, and other plugins are added as a file that an owner approves. Each is off until an owner turns it on for a server.
 - Update scripts for Windows and Linux that check, back up and can put the old program back.
 - Authenticated live activity via bounded SSE streams, processing counters and collection diagnostics.

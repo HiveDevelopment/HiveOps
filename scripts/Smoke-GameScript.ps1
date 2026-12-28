@@ -88,7 +88,7 @@ try{
     # Control mode against the owned stand-in.
     Stop-App;Set-Config @{shadow=$false};Start-App
     $owner=Login 'smoke' $ownerPassword;$moderator=Login 'smoke-moderator' $staffPassword
-    Wait-For {(Request '/api/script-settings' 'GET' $null $owner).health.($a.id).version -eq '2'} 'The script was not found'
+    Wait-For {(Request '/api/script-settings' 'GET' $null $owner).health.($a.id).version -eq '4'} 'The script was not found'
     Wait-For {(Request '/api/server-delays' 'GET' $null $owner).($a.id).log.measured_at -gt 0} 'No log delay' 600
     $delay=(Request '/api/server-delays' 'GET' $null $owner).($a.id).log.ms
     if($delay -le 0 -or $delay -gt 10000){throw 'Log delay is out of range'}

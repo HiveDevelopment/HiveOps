@@ -22,6 +22,11 @@ describe('admin navigation', () => {
   })
 })
 
+it('opens the 3D view of the live radar', () => {
+  expect(parseAdminRoute(adminURL({ page: 'radar', part: 'match' }))).toEqual({ page: 'radar', part: 'match' })
+  for (const path of ['x', 'match/a', '']) expect(parseAdminRoute(`#/admin/radar/${path}`)).toEqual({ page: 'missing' })
+})
+
 describe('addresses for the pages of plugins', () => {
   it('opens parts of the leaderboard and of the statistics', () => {
     for (const path of ['games?map=mp_rust', 'match/12', 'hiveops', 'one/two/3', 'maps/mp_rust']) expect(parseAdminRoute(`#/admin/leaderboard/${path}`)).toEqual({ page: 'leaderboard' })

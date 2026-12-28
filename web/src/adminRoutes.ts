@@ -30,6 +30,7 @@ export function parseAdminRoute(hash: string): AdminRoute {
     return tab ? { page, playerID, tab } : { page, playerID }
   }
   if (page === 'site') return parts.length === 4 && isSitePart(parts[3]!) ? { page, part: parts[3] } : { page: 'missing' }
+  if (page === 'radar') return parts.length === 4 && parts[3] === 'match' ? { page, part: 'match' } : { page: 'missing' }
   if (page !== 'servers') return { page: 'missing' }
   if (parts.length === 4 && parts[3] === 'new') return { page, mode: 'new' }
   try {
@@ -48,6 +49,7 @@ export function adminURL(route: AdminRoute): string {
   if (route.page === 'players' && route.playerID) return `${base}/${encodeURIComponent(route.playerID)}${route.tab ? `/${route.tab}${route.tab === 'stats' && route.part ? `/${route.part}` : ''}` : ''}`
   if ((route.page === 'players' || route.page === 'chat') && route.search !== undefined) return `${base}?${new URLSearchParams({ q: route.search, ...(route.page === 'chat' && route.message ? { message: route.message } : {}) })}`
   if (route.page === 'site' && route.part) return `${base}/${route.part}`
+  if (route.page === 'radar' && route.part) return `${base}/match`
   if (route.page !== 'servers') return base
   if (route.mode === 'new') return `${base}/new`
   if (!route.serverID) return base

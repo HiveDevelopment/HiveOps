@@ -73,6 +73,7 @@ type publicServer struct {
 	Capacity  *int   `json:"capacity,omitempty"`
 	JoinURL   string `json:"join_url,omitempty"`
 	BannerURL string `json:"banner_url,omitempty"`
+	Live      bool   `json:"live,omitempty"` // whether its match can be watched
 }
 
 func publicServerState(id, name, game string, state monitor.State, now time.Time) publicServer {
@@ -133,6 +134,10 @@ func (a *API) publicServers(w http.ResponseWriter, r *http.Request) {
 		v := publicServerState(server.ID, server.Name, server.Game, states[server.ID], now)
 		if server.Join {
 			v.JoinURL = joinURL(server.Address, server.Port)
+		}
+		if a.script != nil && a.script.PublicLive(server.ID) {
+			policy, err := a.store.Publication(r.Context(), server.ID)
+			v.Live = err == nil && a.showsLive(policy.Published, policy.Roster, server.ID)
 		}
 		_, bundled := web.MapInfo(v.Map)
 		if (a.config.MapAssetsDir != "" || bundled) && safeMapName.MatchString(v.Map) {

@@ -1,8 +1,8 @@
 // HiveOps game script for IW4x.
 //
 // It talks to HiveOps only through dvars that HiveOps sets and reads over RCON,
-// plus a few kinds of log line. It makes no connections, and writes a file only
-// when hiveops_stats is 2.
+// plus a few kinds of log line. It makes no connections, and writes files only
+// when hiveops_stats is 2 or hiveops_live is 1.
 //
 //   hiveops_script   set by this script: its version, so HiveOps can find it
 //   hiveops_command  set by HiveOps: "id|verb|slot|guid|argument"
@@ -14,13 +14,17 @@
 //   hiveops_stats    set by you in the server configuration: 1 writes statistics
 //                    lines to the game log, 2 to a file of their own, for IW4x
 //                    versions whose game log does not get lines from scripts
+//   hiveops_live     set by you in the server configuration: 1 writes where players
+//                    are to eight small files that are used in turn, for the live
+//                    match view
+//   hiveops_live_seq set by this script: the number of the last such file
 //
 // The way each action is done on IW4x, the angle samples and the latency probe
 // follow the game scripts of IW4MAdmin (MIT licence, Copyright (c) RaidMax).
 
 init()
 {
-	setDvar( "hiveops_script", "3" );
+	setDvar( "hiveops_script", "4" );
 	setDvar( "hiveops_command", "" );
 	setDvar( "hiveops_result", "" );
 	setDvar( "hiveops_probe", "" );
@@ -29,13 +33,19 @@ init()
 		setDvar( "hiveops_radar_" + i, "" );
 	setDvarIfUninitialized( "hiveops_hits", 0 );
 	setDvarIfUninitialized( "hiveops_stats", 0 );
+	setDvarIfUninitialized( "hiveops_live", 0 );
+	setDvarIfUninitialized( "hiveops_live_seq", 0 );
 
 	// Decided once per map, so a change applies from the next map.
 	level.hiveops_hits = getDvarInt( "hiveops_hits" ) == 1;
 	level.hiveops_stats = getDvarInt( "hiveops_stats" );
+	level.hiveops_live = getDvarInt( "hiveops_live" ) == 1;
 
 	if ( level.hiveops_stats > 0 )
 		startStats();
+
+	if ( level.hiveops_live )
+		level thread writeLive();
 
 	level thread watchPlayers();
 	level thread watchCommands();
@@ -52,6 +62,9 @@ watchPlayers()
 		// Bots play in the same matches, so their statistics count too.
 		if ( level.hiveops_stats > 0 )
 			player thread watchShots();
+
+		if ( level.hiveops_live )
+			player thread watchLiveShots();
 
 		if ( player isTestClient() )
 			continue;
@@ -389,7 +402,7 @@ hookCallbacks()
 	level.hiveops_damage = level.callbackPlayerDamage;
 	level.callbackPlayerDamage = ::onDamage;
 
-	if ( level.hiveops_hits || level.hiveops_stats > 0 )
+	if ( level.hiveops_hits || level.hiveops_stats > 0 || level.hiveops_live )
 	{
 		level.hiveops_killed = level.callbackPlayerKilled;
 		level.callbackPlayerKilled = ::onKilled;
@@ -418,6 +431,8 @@ onKilled( eInflictor, eAttacker, iDamage, sMeansOfDeath, sWeapon, vDir, sHitLoc,
 		self reportHit( "K", eAttacker, sMeansOfDeath, sWeapon, sHitLoc );
 	if ( level.hiveops_stats > 0 )
 		self reportPlaces( eAttacker, sMeansOfDeath, sWeapon, sHitLoc );
+	if ( level.hiveops_live )
+		self reportLiveKill( eAttacker, sMeansOfDeath, sWeapon, sHitLoc );
 	self [[ level.hiveops_killed ]]( eInflictor, eAttacker, iDamage, sMeansOfDeath, sWeapon, vDir, sHitLoc, psOffsetTime, deathAnimDuration );
 }
 
@@ -511,6 +526,147 @@ boneOf( location )
 		case "left_foot": return "j_ankle_le";
 	}
 	return "tag_origin";
+}
+
+// -------------------------------------------------------------- live match
+
+// Five times a second is enough to follow people smoothly. A second of the match
+// is one file, and after the eighth the first is used again, so nothing grows and
+// HiveOps can miss a few seconds without losing any.
+//
+//   L;1;number;match;map;game type;team based
+//   T;game time;score of allies;score of axis;milliseconds left
+//   P;slot;guid;team;kills;deaths;score;weapon;name
+//   S;game time/slot,x,y,z,yaw,pitch,flags/...
+//   K;game time;slot of the attacker or -1;slot;weapon;means;location
+//   E;number
+writeLive()
+{
+	level.hiveops_kills = [];
+
+	if ( !isDefined( game[ "hiveops_live" ] ) )
+		game[ "hiveops_live" ] = "l" + randomInt( 1000000000 );
+
+	port = getDvar( "net_port" );
+	if ( port == "" )
+		port = "server";
+
+	for ( ;; )
+	{
+		samples = [];
+		for ( i = 0; i < 5; i++ )
+		{
+			wait 0.2;
+			samples[ i ] = liveSample();
+		}
+
+		number = getDvarInt( "hiveops_live_seq" ) + 1;
+		if ( number > 1000000000 )
+			number = 1;
+		setDvar( "hiveops_live_seq", number );
+		file = "hiveops/live_" + port + "_" + ( number % 8 ) + ".txt";
+
+		// All in one frame, so HiveOps hardly ever finds half a file. It checks
+		// the number at both ends anyway.
+		FileWrite( file, "L;1;" + number + ";" + game[ "hiveops_live" ] + ";" + getDvar( "mapname" ) + ";" + getDvar( "g_gametype" ) + ";" + level.teamBased + "\n" + liveScores(), "write" );
+		FileWrite( file, livePlayers(), "append" );
+		foreach ( sample in samples )
+			FileWrite( file, sample, "append" );
+
+		kills = "";
+		foreach ( kill in level.hiveops_kills )
+			kills += kill;
+		level.hiveops_kills = [];
+		FileWrite( file, kills + "E;" + number + "\n", "append" );
+	}
+}
+
+liveScores()
+{
+	allies = 0;
+	axis = 0;
+	if ( level.teamBased )
+	{
+		allies = getTeamScore( "allies" );
+		axis = getTeamScore( "axis" );
+	}
+
+	left = -1;
+	if ( maps\mp\_utility::getTimeLimit() > 0 )
+		left = int( maps\mp\gametypes\_gamelogic::getTimeRemaining() );
+
+	return "T;" + getTime() + ";" + allies + ";" + axis + ";" + left + "\n";
+}
+
+livePlayers()
+{
+	text = "";
+	foreach ( player in level.players )
+	{
+		if ( !isDefined( player.guid ) || !isDefined( player.pers[ "team" ] ) )
+			continue;
+
+		weapon = "none";
+		if ( isAlive( player ) )
+			weapon = player getCurrentWeapon();
+		text += "P;" + player getEntityNumber() + ";" + player.guid + ";" + player.pers[ "team" ] + ";" + player.kills + ";" + player.deaths + ";" + player.score + ";" + weapon + ";" + plainName( player.name ) + "\n";
+	}
+	return text;
+}
+
+// Only the living are listed. Flags: 1 crouching, 2 lying, 4 looking through the
+// sight, 8 fired since the last time.
+liveSample()
+{
+	text = "S;" + getTime();
+	foreach ( player in level.players )
+	{
+		if ( !isAlive( player ) || !isDefined( player.pers[ "team" ] ) || player.pers[ "team" ] == "spectator" )
+			continue;
+
+		// Staff who hid themselves should not be given away here.
+		if ( isDefined( player.hiveops_hidden ) )
+			continue;
+
+		flags = 0;
+		stance = player getStance();
+		if ( stance == "crouch" )
+			flags = 1;
+		else if ( stance == "prone" )
+			flags = 2;
+		if ( player playerADS() > 0.5 )
+			flags += 4;
+		if ( isDefined( player.hiveops_shot ) )
+			flags += 8;
+		player.hiveops_shot = undefined;
+
+		origin = player getOrigin();
+		angles = player getPlayerAngles();
+		text += "/" + player getEntityNumber() + "," + placeText( origin ) + "," + int( angles[ 1 ] ) + "," + int( angles[ 0 ] ) + "," + flags;
+	}
+	return text + "\n";
+}
+
+watchLiveShots()
+{
+	self endon( "disconnect" );
+
+	for ( ;; )
+	{
+		self waittill( "weapon_fired" );
+		self.hiveops_shot = true;
+	}
+}
+
+reportLiveKill( attacker, means, weapon, location )
+{
+	by = -1;
+	if ( isDefined( attacker ) && !isPlayer( attacker ) && isDefined( attacker.owner ) )
+		attacker = attacker.owner;
+	if ( isDefined( attacker ) && isPlayer( attacker ) )
+		by = attacker getEntityNumber();
+
+	level.hiveops_kills[ level.hiveops_kills.size ] = "K;" + getTime() + ";" + by + ";" + self getEntityNumber() + ";" + weapon + ";" + means + ";" + location + "\n";
 }
 
 // -------------------------------------------------------------- statistics

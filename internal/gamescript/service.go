@@ -22,7 +22,7 @@ import (
 )
 
 // Version is the script version this HiveOps works with.
-const Version = "3"
+const Version = "4"
 
 const (
 	ActionRecord = "record"
@@ -44,6 +44,8 @@ type Settings struct {
 	// Action is the most HiveOps does about a result: record, flag or ban.
 	Action string          `json:"action"`
 	Checks map[string]bool `json:"checks"`
+	// Live says which servers show their live match to everybody.
+	Live map[string]LiveServer `json:"live"`
 }
 
 type compiled struct {
@@ -55,7 +57,7 @@ func compile(v Settings, servers []database.ScriptServer) (*compiled, error) {
 	if v.Action != ActionRecord && v.Action != ActionFlag && v.Action != ActionBan {
 		return nil, settingsError("choose record, flag or ban")
 	}
-	c := &compiled{Settings{v.Action, map[string]bool{}}, map[string]database.ScriptServer{}}
+	c := &compiled{Settings{v.Action, map[string]bool{}, map[string]LiveServer{}}, map[string]database.ScriptServer{}}
 	for _, name := range Checks {
 		c.Checks[name] = v.Checks[name]
 		delete(v.Checks, name)
@@ -68,6 +70,17 @@ func compile(v Settings, servers []database.ScriptServer) (*compiled, error) {
 			return nil, settingsError("cheat detection needs the game script to be on for that server")
 		}
 		c.servers[server.ServerID] = server
+		choice, ok := v.Live[server.ServerID]
+		if !ok || choice.Delay == 0 {
+			choice.Delay = LiveDelay
+		}
+		if choice.Delay < liveDelayMin || choice.Delay > liveDelayMax {
+			return nil, settingsError("the live match can be shown 15 to 300 seconds late")
+		}
+		if choice.Public && !server.Enabled {
+			return nil, settingsError("the live match needs the game script to be on for that server")
+		}
+		c.Live[server.ServerID] = choice
 	}
 	return c, nil
 }
@@ -102,7 +115,7 @@ type Service struct {
 	log       *slog.Logger
 
 	// Timing is only changed by tests.
-	tick, check, radarEvery time.Duration
+	tick, check, radarEvery, liveEvery time.Duration
 
 	current atomic.Pointer[compiled]
 	saving  sync.Mutex
@@ -114,6 +127,7 @@ type Service struct {
 	probes map[string]probe
 	delays map[string]rcon.Delay
 	radars map[string]*radar
+	live   map[string]*live // which servers are in it never changes after Run
 
 	// Everything below belongs to the Run goroutine.
 	due     map[string]time.Time
@@ -157,9 +171,9 @@ func New(ctx context.Context, store *database.Store, shadow bool, log *slog.Logg
 	}
 	s := &Service{
 		store: store, shadow: shadow, log: log, following: func(string) bool { return false },
-		tick: 250 * time.Millisecond, check: time.Minute, radarEvery: 2 * time.Second,
+		tick: 250 * time.Millisecond, check: time.Minute, radarEvery: 2 * time.Second, liveEvery: 500 * time.Millisecond,
 		lines:  make(chan ingestion.Line, 1024),
-		health: map[string]Health{}, probes: map[string]probe{}, delays: map[string]rcon.Delay{}, radars: map[string]*radar{},
+		health: map[string]Health{}, probes: map[string]probe{}, delays: map[string]rcon.Delay{}, radars: map[string]*radar{}, live: map[string]*live{},
 		due: map[string]time.Time{}, players: map[string]map[string]*suspect{},
 	}
 	s.current.Store(c)
@@ -231,6 +245,9 @@ func (s *Service) LogDelay(server string) rcon.Delay {
 
 // Run owns all state and stops with its context.
 func (s *Service) Run(ctx context.Context) {
+	reading := make(chan struct{})
+	go func() { defer close(reading); s.runLive(ctx) }()
+	defer func() { <-reading }()
 	ticker := time.NewTicker(s.tick)
 	defer ticker.Stop()
 	for {
@@ -451,17 +468,29 @@ type Document struct {
 type Overview struct {
 	Settings Document          `json:"settings"`
 	Health   map[string]Health `json:"health"`
-	Shadow   bool              `json:"shadow_mode"`
+	// LiveHealth is about the live match files, which need no RCON.
+	LiveHealth map[string]LiveHealth `json:"live_health"`
+	Shadow     bool                  `json:"shadow_mode"`
 }
 
 func (s *Service) Overview(ctx context.Context) (Overview, error) {
 	_, servers, err := s.store.ScriptSettings(ctx)
-	v := Overview{Settings: Document{s.current.Load().Settings, servers}, Health: map[string]Health{}, Shadow: s.shadow}
+	v := Overview{Settings: Document{s.current.Load().Settings, servers}, Health: map[string]Health{}, LiveHealth: map[string]LiveHealth{}, Shadow: s.shadow}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for id, health := range s.health {
 		if s.Enabled(id) {
 			v.Health[id] = health
+		}
+	}
+	for _, server := range servers {
+		if !server.Enabled {
+			continue
+		}
+		if l := s.live[server.ServerID]; l != nil {
+			v.LiveHealth[server.ServerID] = l.health()
+		} else {
+			v.LiveHealth[server.ServerID] = LiveHealth{Detail: "HiveOps does not read this server's game log from a local file, so it cannot find the live match files."}
 		}
 	}
 	return v, err

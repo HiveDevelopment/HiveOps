@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
+import { computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { api, type ChatHelp } from './api'
 import CommandList from './CommandList.vue'
 import DirectoryPagination from './DirectoryPagination.vue'
@@ -19,12 +19,13 @@ import { pluginPages, type Pages } from './pluginPages'
 import StatsPage from './StatsPage.vue'
 import SearchButton from './SearchButton.vue'
 import PublicServerCard, { type PublicServer } from './PublicServerCard.vue'
+const LiveMatch = defineAsyncComponent(() => import('./LiveMatch.vue'))
 defineProps<{ signedIn: boolean }>()
 const emit = defineEmits<{ theme: []; search: []; enabled: [on: boolean] }>()
 interface Player { id: string; game: string; name: string; first_observed_at: number; last_observed_at: number; observations: number }
 const servers = ref<PublicServer[]>([]), players = ref<Player[]>([]), profile = ref<Player>(), section = ref<Directory>('servers'), profileID = ref(''), profileTab = ref('')
 const search = ref(''), appliedSearch = ref(''), error = ref(''), loading = ref(true), enabled = ref(true)
-const showCommands = ref(false), showAbout = ref(false), showBoard = ref(false), other = computed(() => showCommands.value || showAbout.value || showBoard.value), help = ref<ChatHelp & { servers: string[] }>()
+const showCommands = ref(false), showAbout = ref(false), showBoard = ref(false), watched = ref(''), other = computed(() => showCommands.value || showAbout.value || showBoard.value || !!watched.value), help = ref<ChatHelp & { servers: string[] }>()
 const wanted = ref('') // a server opened from the search
 const page = ref(1), size = ref(5), metadata = ref<DirectoryPage<unknown>>()
 const directoryLink = computed(() => directoryURL('players', page.value, size.value, appliedSearch.value))
@@ -60,8 +61,8 @@ function route() {
   if (!enabled.value) return
   const [path, query = ''] = window.location.hash.slice(1).split('?'); const parts = (path || '/servers').split('/').filter(Boolean)
   showCommands.value = parts[0] === 'commands'; showAbout.value = parts[0] === 'about' && look.about
-  showBoard.value = parts[0] === 'leaderboard'
-  if (showAbout.value || showBoard.value) { generation++; controller?.abort(); loading.value = false; error.value = ''; return }
+  showBoard.value = parts[0] === 'leaderboard'; watched.value = parts[0] === 'live' && /^[a-zA-Z0-9_-]{1,64}$/.test(parts[1] || '') ? parts[1]! : ''
+  if (showAbout.value || showBoard.value || watched.value) { generation++; controller?.abort(); loading.value = false; error.value = ''; return }
   if (showCommands.value) { void loadCommands(); return }
   section.value = parts[0] === 'players' ? 'players' : 'servers'; const before = profileID.value
   profileID.value = section.value === 'players' ? parts[1] || '' : ''; profileTab.value = profileID.value ? parts[2] || '' : ''
@@ -107,6 +108,7 @@ onUnmounted(() => { mounted = false; generation++; controller?.abort(); clearInt
       <section v-if="!enabled" class="panel"><h1>{{ t('Community pages are disabled') }}</h1><p class="muted">{{ t('This installation currently provides staff access only.') }}</p></section>
       <PublicAbout v-else-if="showAbout" />
       <BoardPage v-else-if="showBoard" public />
+      <template v-else-if="watched"><a class="community-back" :href="`#/servers?server=${watched}`">← {{ t('Servers') }}</a><LiveMatch :server="watched" public :profile="profileLink" /></template>
       <template v-else-if="showCommands">
         <div class="community-title"><div><h1>{{ t('Chat commands') }}</h1><p class="muted">{{ t('Type these in game chat.') }}</p></div></div>
         <p v-if="loading" class="muted" role="status">{{ t('Loading commands…') }}</p>

@@ -46,7 +46,7 @@ func main() {
 	script := flag.String("script", "", "game log to act as the HiveOps game script for; empty means the script is not installed")
 	flag.Parse()
 	if *script != "" {
-		dvars["hiveops_script"] = "3"
+		dvars["hiveops_script"] = "4"
 		dvars["hiveops_result"] = ""
 		dvars["hiveops_radar_0"] = ""
 	}

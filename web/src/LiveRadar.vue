@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, watch } from 'vue'
 import { api, APIError, type GameServer, type Radar } from './api'
 import { amount } from './detections'
 import { cleanName } from './events'
@@ -8,7 +8,8 @@ import { heading, project, radarSize, teamNames, weaponName, widen, type Extent 
 import Icon from './Icon.vue'
 import { adminURL } from './adminRoutes'
 import { mayOpenProfiles } from './links'
-const props = defineProps<{ role: string; servers: GameServer[] }>()
+const LiveMatch = defineAsyncComponent(() => import('./LiveMatch.vue'))
+const props = defineProps<{ part?: string; role: string; servers: GameServer[] }>()
 const emit = defineEmits<{ error: [error: unknown] }>()
 const linked = mayOpenProfiles()
 const ready = ref<string[]>(), chosen = ref(''), radar = ref<Radar>(), extent = ref<Extent>(), picture = ref(''), error = ref(''), selected = ref(-1)
@@ -17,7 +18,7 @@ let alive = true, version = 0, loading = false
 function fail(e: unknown) { if (!alive) return; error.value = e instanceof Error ? e.message : 'The live radar is unavailable.'; if (e instanceof APIError && e.status === 401) emit('error', e) }
 async function list() { try { const v = await api<string[]>('/radar'); if (alive) ready.value = v } catch (e) { fail(e) } }
 async function load() {
-  if (!chosen.value || loading) return
+  if (!chosen.value || loading || props.part) return
   const current = version
   loading = true
   try {
@@ -36,6 +37,7 @@ async function look(map: string) {
   image.src = url
 }
 watch(choices, v => { if (!v.some(s => s.id === chosen.value)) chosen.value = v[0]?.id || '' })
+watch(() => props.part, () => void load())
 watch(chosen, () => { version++; loading = false; radar.value = undefined; extent.value = undefined; picture.value = ''; selected.value = -1; void load() })
 // Without known edges a picture could not be lined up with the players.
 const area = computed(() => radar.value?.area || null), shown = computed(() => picture.value && area.value ? picture.value : '')
@@ -54,8 +56,10 @@ onUnmounted(() => { alive = false; clearInterval(timer) })
 </script>
 <template>
   <div class="page-heading hero"><span class="hero-icon"><Icon name="radar" :size="24" /></span><div><h1>Live radar</h1><p class="muted">Where players are on the map. Positions are never stored.</p></div><label v-if="choices.length > 1" class="heading-action picker">Server<select v-model="chosen"><option v-for="server in choices" :key="server.id" :value="server.id">{{ server.name }}</option></select></label></div>
+  <nav class="tabs" aria-label="Live radar views"><a :href="adminURL({ page: 'radar' })" :aria-current="part ? undefined : 'page'">Map</a><a :href="adminURL({ page: 'radar', part: 'match' })" :aria-current="part ? 'page' : undefined">3D view</a></nav>
   <p v-if="error" class="alert error" role="alert">{{ error }}</p>
   <section v-if="ready && !choices.length" class="panel"><h2>No server has a radar yet</h2><p class="muted">The radar needs the HiveOps game script on the game server. {{ role === 'owner' ? 'Install it, then turn it on under Game script.' : 'An owner can turn it on.' }}</p></section>
+  <LiveMatch v-else-if="chosen && part" class="three" :server="chosen" :name="choices.find(s => s.id === chosen)?.name" :profile="id => linked ? adminURL({ page: 'players', playerID: id }) : ''" @error="emit('error', $event)" />
   <div v-else-if="chosen" class="layout">
     <section class="panel map"><div class="title"><h2>{{ radar?.map ? formatMap(radar.map) : 'Map' }}</h2><span class="muted" role="status">{{ status }}</span></div>
       <svg :viewBox="`0 0 ${radarSize} ${radarSize}`" role="img" :aria-label="`${dots.length} living players on the map`">
@@ -72,7 +76,7 @@ onUnmounted(() => { alive = false; clearInterval(timer) })
   </div>
 </template>
 <style scoped>
-.picker{display:grid;gap:4px;min-width:180px;font-size:12px}.layout{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:20px;margin-top:20px;align-items:start}.panel{margin:0;min-width:0}section.panel:only-of-type{margin-top:20px}.title{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:14px}
+.three{margin-top:20px}.picker{display:grid;gap:4px;min-width:180px;font-size:12px}.layout{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:20px;margin-top:20px;align-items:start}.panel{margin:0;min-width:0}section.panel:only-of-type{margin-top:20px}.title{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:14px}
 svg{display:block;width:100%;max-height:76vh;aspect-ratio:1;background:var(--bg);border:1px solid var(--border);border-radius:10px}.grid path{stroke:var(--border);stroke-width:2;fill:none}
 .dot{cursor:pointer;color:var(--muted);transition:transform 2s linear}.allies{--team:#3b9ce8;color:var(--team)}.axis{--team:#ef6a5b;color:var(--team)}.dot circle{fill:currentColor;stroke:#fff;stroke-width:3}.dot .view{fill:currentColor;opacity:.35}.dot text{fill:var(--text);stroke:var(--bg);stroke-width:6px;paint-order:stroke;font-size:24px;font-weight:600;text-anchor:middle}.dot.chosen circle{stroke:var(--accent);stroke-width:8}.dot.old{opacity:.45}
 .team{margin-top:14px}.team h3{display:flex;align-items:center;gap:8px;margin:0 0 6px;font-size:13px}.swatch{width:10px;height:10px;border-radius:50%;background:currentColor;flex:none}.player{display:grid;grid-template-columns:minmax(0,1fr);justify-items:start;gap:2px;width:100%;padding:8px 10px;margin-top:6px;text-align:left;font-size:12px}.player strong{overflow-wrap:anywhere;font-size:13px}.player.chosen{border-color:var(--accent)}.player.dead{opacity:.6}.open-profile{display:inline-block;margin:6px 0 2px 10px;font-size:12px;font-weight:600}.small{font-size:12px;margin:12px 0 0}
