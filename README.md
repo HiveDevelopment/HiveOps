@@ -28,7 +28,7 @@ Implemented today:
 - Your own website name, logo, colours and themes, festive looks such as snow or Halloween, an about page, server banners, four languages, player tags, chat search and a settings page.
 - One search bar for the whole website, limited to what the reader's role and server grants allow; visitors find published players and servers.
 - A leaderboard and player statistics: kills, deaths, K/D, streaks, weapons, hit locations and personal bests from the game log; wins, losses and accuracy with the game script.
-- An optional script for IW4x servers with teleport and other in-game admin commands, a live radar, a 3D live match, cheat detection and the log delay. Off until an owner enables it for a server, and never yet tried in the real game.
+- An optional script for IW4x servers with teleport and other in-game admin commands, a live radar, a 3D live match, cheat detection and the log delay. Off until an owner enables it for a server, and hardly tried in the real game yet.
 - Optional plugins: your own text commands such as `!discord` come with HiveOps, and other plugins are added as a file that an owner approves. Each is off until an owner turns it on for a server.
 - Update scripts for Windows and Linux that check, back up and can put the old program back.
 - Authenticated live activity via bounded SSE streams, processing counters and collection diagnostics.
@@ -47,7 +47,37 @@ Concurrent-write snapshot consistency also passed on all four engines with a bou
 
 SQLite destination-space exhaustion and mid-copy cancellation checks passed, including real CLI failure exits, cleanup, unchanged source/bundle and successful retry. Repeat with `./scripts/Verify-StorageFailures.ps1`.
 
-## Run locally
+## Install
+
+You need [Git](https://git-scm.com). The installer downloads Go by itself to build HiveOps, uses SQLite, asks for your owner account and starts HiveOps in shadow mode, where it only watches your game servers.
+
+**Linux** with systemd (x86-64 or ARM64):
+
+```bash
+git clone https://github.com/HiveDevelopment/HiveOps.git
+cd HiveOps
+sudo bash install.sh
+```
+
+HiveOps then runs as a service with an account of its own. Settings and data are in `/opt/hiveops`.
+
+**Windows**, in PowerShell:
+
+```powershell
+git clone https://github.com/HiveDevelopment/HiveOps.git
+cd HiveOps
+.\install.cmd
+```
+
+Settings and data stay in that folder. HiveOps runs in a window of its own; add `-StartWithWindows` to start it whenever you sign in.
+
+Then open <http://127.0.0.1:8080>, choose **Staff sign in** and add your servers. To follow a game log, add it to `log-sources.json` as [described below](#follow-live-logs) and restart HiveOps.
+
+**Update** on either system: stop HiveOps on Windows, then run `git pull` and the same install command again. It backs up a SQLite database and the old program first.
+
+More options, such as another port: `bash install.sh --help`, or the top of `install.ps1`. To move an existing SQLite installation to a Linux computer, stop it, make a copy with `--backup-sqlite FOLDER`, put its `credentials.key` into that folder and run `sudo bash install.sh --restore FOLDER`. For Docker, see [below](#development-and-verification).
+
+## Build it yourself
 
 Requires Go 1.27.5 or newer. Compiled frontend assets are included. No Node runtime or external database is required to run a SQLite installation.
 
@@ -92,7 +122,7 @@ Use immutable snapshots. A changed/truncated checkpoint is rejected. Continuous 
 
 ## Follow live logs
 
-Create a JSON file containing `{"sources":[{"server_id":"REGISTERED_SERVER_ID","path":"D:/servers/iw4x/userraw/logs/games_mp.log"}]}` and set `HIVEOPS_LOG_SOURCES_FILE` to its path before starting HiveOps. Sources start from the beginning on first use, resume committed offsets after restart, and retain rotated generations. The dashboard, player directory and live activity view update from collected records.
+Create a JSON file containing `{"sources":[{"server_id":"REGISTERED_SERVER_ID","path":"D:/servers/iw4x/userraw/logs/games_mp.log"}]}` and set `HIVEOPS_LOG_SOURCES_FILE` to its path before starting HiveOps. The installers have already set up an empty `log-sources.json` for this. Sources start from the beginning on first use, resume committed offsets after restart, and retain rotated generations. The dashboard, player directory and live activity view update from collected records.
 
 ## Development and verification
 
