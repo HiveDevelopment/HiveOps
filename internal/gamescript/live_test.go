@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/HiveSoftware/HiveOps/internal/config"
+	"github.com/HiveSoftware/HiveOps/internal/database"
 )
 
 func liveText(number int, change ...string) string {
@@ -139,11 +140,27 @@ func TestLiveMatch(t *testing.T) {
 	}
 }
 
-func TestLiveWithoutBots(t *testing.T) {
-	v, _ := parseLive(liveText(1))
-	v.withoutBots()
-	if len(v.Players) != 1 || len(v.Frames[0].Players) != 1 || v.Frames[0].Players[0][0] != 0 || len(v.Kills) != 0 {
-		t.Fatalf("%+v", v)
+// Bots play in the match, so they are shown there, also where lists leave them out.
+func TestLiveMarksBots(t *testing.T) {
+	folder := t.TempDir()
+	f := setup(t, true, func(*Document) {})
+	f.store.SetRules(database.Rules{HideBots: true})
+	f.FollowLive([]config.LogSource{{ServerID: "a", Path: filepath.Join(folder, "stats.log"), Stats: true}})
+	server, err := f.store.Server(t.Context(), "a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.readLive(t.Context(), "a") // passes over what was there before
+	if err = os.WriteFile(filepath.Join(folder, fmt.Sprintf("live_%d_1.txt", server.Port)), []byte(liveText(1)), 0600); err != nil {
+		t.Fatal(err)
+	}
+	f.readLive(t.Context(), "a")
+	seconds := f.live["a"].seconds
+	if len(seconds) != 1 || len(seconds[0].Players) != 2 || len(seconds[0].Frames[0].Players) != 2 || len(seconds[0].Kills) == 0 {
+		t.Fatalf("%+v", seconds)
+	}
+	if p := seconds[0].Players; p[0].Bot || p[0].PlayerID == "" || !p[1].Bot || p[1].PlayerID != "" {
+		t.Fatalf("%+v", p)
 	}
 }
 

@@ -21,6 +21,7 @@ type RadarPlayer struct {
 	Slot     int    `json:"slot"`
 	PlayerID string `json:"player_id"`
 	Name     string `json:"name"`
+	Bot      bool   `json:"bot,omitempty"`
 	Team     string `json:"team"`
 	X        int    `json:"x"`
 	Y        int    `json:"y"`
@@ -229,10 +230,10 @@ func (s *Service) named(ctx context.Context, server string, players []RadarPlaye
 	}
 	result, seen := []RadarPlayer{}, map[int]bool{}
 	for _, p := range players {
-		if seen[p.Slot] || s.store.BotsHidden() && !database.RealIdentity(p.guid) {
+		if seen[p.Slot] {
 			continue
 		}
-		seen[p.Slot] = true
+		seen[p.Slot], p.Bot = true, !database.RealIdentity(p.guid)
 		if v, ok := open[strings.ToLower(p.guid)]; ok {
 			p.PlayerID, p.Name = v.PlayerID, v.Name
 		} else {

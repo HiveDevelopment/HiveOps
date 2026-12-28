@@ -403,4 +403,7 @@ func TestShadowModeSendsNothing(t *testing.T) {
 	if f.peer.count("") != 0 {
 		t.Fatal("something was sent")
 	}
+	if v, err := f.Overview(context.Background()); err != nil || !v.Shadow || len(v.Health) != 0 {
+		t.Fatal("called broken without being asked", v.Health, err)
+	}
 }

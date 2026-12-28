@@ -24,6 +24,7 @@ function hide(id: string) { const v = overview.value?.settings.live[id]; if (v) 
 async function undo() { changed.value = false; await load() }
 function state(id: string): { label: string; tone: string; text: string } {
   const v = overview.value?.health[id]
+  if (overview.value?.shadow_mode) return { label: 'Not asked', tone: '', text: 'Shadow mode sends the script nothing. Whether it runs shows under 3D live match below.' }
   if (!v) return { label: 'Not checked yet', tone: '', text: 'HiveOps looks for the script once a minute.' }
   return v.error ? { label: 'Not working', tone: 'warning', text: v.error } : { label: 'Working', tone: 'success', text: `Last answer ${new Date(v.checked_at).toLocaleTimeString()}` }
 }
@@ -40,8 +41,8 @@ onUnmounted(() => { alive = false; clearInterval(timer) })
 <template>
   <div class="page-heading hero"><span class="hero-icon"><Icon name="code" :size="24" /></span><div><h1>Game script</h1><p class="muted">An optional file on the game server for teleporting, the live radar, cheat detection and the log delay.</p></div></div>
   <p v-if="error" class="alert error" role="alert">{{ error }}</p><p v-if="notice" class="alert" role="status">{{ notice }}</p>
-  <p v-if="overview?.shadow_mode" class="alert warning">Shadow mode is on. HiveOps sends the script nothing, so only the cheat checks can run, and they only record.</p>
-  <section class="panel"><h2>Install it</h2><ol><li>Copy <code>hiveops.gsc</code> from the HiveOps folder <code>game/iw4x/userraw/scripts/mp</code> to <code>userraw/scripts/mp</code> on the game server.</li><li>For cheat detection, add <code>set hiveops_hits "1"</code> to the server's configuration file.</li><li>For the 3D live match, also add <code>set hiveops_live "1"</code>.</li><li>Start a new map, then turn the script on below.</li></ol><p class="muted">The server also needs a live log source, and RCON credentials with game control allowed.</p></section>
+  <p v-if="overview?.shadow_mode" class="alert warning">Shadow mode is on. HiveOps sends the script nothing, so teleporting, the plain live radar and the log delay are off. The 3D live match works, because HiveOps only reads it. The cheat checks run too, and only record.</p>
+  <section class="panel"><h2>Install it</h2><ol><li>Copy <code>hiveops.gsc</code> from the HiveOps folder <code>game/iw4x/userraw/scripts/mp</code> to <code>userraw/scripts/mp</code> on the game server.</li><li>For cheat detection, add <code>set hiveops_hits "1"</code> to the server's configuration file.</li><li>For the 3D live match, also add <code>set hiveops_live "1"</code>.</li><li>Start a new map, then turn the script on below.</li></ol><p class="muted">The server also needs a live log source. Teleporting, the plain live radar and the log delay need RCON credentials with game control allowed as well; the 3D live match and cheat detection do not.</p></section>
   <form v-if="overview" @submit.prevent="save" @change="changed = true">
     <section class="panel"><h2>Servers</h2>
       <div v-for="server in overview.settings.servers" :key="server.server_id" class="server"><div class="name"><strong>{{ server.name }}</strong><template v-if="server.enabled && !changed"><span class="status-pill" :class="state(server.server_id).tone">{{ state(server.server_id).label }}</span><small class="muted">{{ state(server.server_id).text }}</small></template></div>

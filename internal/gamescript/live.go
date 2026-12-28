@@ -42,6 +42,7 @@ type LivePlayer struct {
 	Slot     int    `json:"slot"`
 	PlayerID string `json:"player_id,omitempty"`
 	Name     string `json:"name"`
+	Bot      bool   `json:"bot,omitempty"` // shown even where lists leave bots out
 	Team     string `json:"team"`
 	Kills    int    `json:"kills"`
 	Deaths   int    `json:"deaths"`
@@ -192,9 +193,6 @@ func (s *Service) readLive(ctx context.Context, server string) {
 		l.next++
 		// Several files at once are seconds that were waiting, so they are spread.
 		second.ID, second.arrived = l.next, now.Add(-time.Duration(len(fresh)-1-i)*time.Second)
-		if s.store.BotsHidden() {
-			second.withoutBots()
-		}
 		l.seconds = append(l.seconds, second)
 	}
 	drop := 0
@@ -202,21 +200,6 @@ func (s *Service) readLive(ctx context.Context, server string) {
 		drop++
 	}
 	l.seconds = slices.Delete(l.seconds, 0, drop)
-}
-
-// withoutBots leaves bots out everywhere, or nameless figures would remain.
-func (v *LiveSecond) withoutBots() {
-	bots := map[int]bool{}
-	v.Players = slices.DeleteFunc(v.Players, func(p LivePlayer) bool {
-		if p.PlayerID == "" {
-			bots[p.Slot] = true
-		}
-		return p.PlayerID == ""
-	})
-	for i := range v.Frames {
-		v.Frames[i].Players = slices.DeleteFunc(v.Frames[i].Players, func(p [7]int) bool { return bots[p[0]] })
-	}
-	v.Kills = slices.DeleteFunc(v.Kills, func(k LiveKill) bool { return bots[k.Attacker] || bots[k.Victim] })
 }
 
 func readSmall(path string) string {
@@ -336,6 +319,8 @@ func parseLive(text string) (LiveSecond, bool) {
 			}
 			if database.RealIdentity(p[1]) {
 				player.PlayerID = identity.ID("iw4x", p[1])
+			} else {
+				player.Bot = true
 			}
 			player.Weapon = weaponText(p[6])
 			v.Players = append(v.Players, player)

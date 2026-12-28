@@ -267,7 +267,8 @@ func (s *Service) round(ctx context.Context, now time.Time) {
 		s.log.Warn("game script reports were dropped because too many arrived at once", "count", n)
 	}
 	for id, server := range s.current.Load().servers {
-		if server.Enabled && !now.Before(s.due[id]) {
+		// Shadow mode sends nothing, which says nothing about the script.
+		if server.Enabled && !s.shadow && !now.Before(s.due[id]) {
 			s.due[id] = now.Add(s.check)
 			s.visit(ctx, id)
 			break // one each round, so many servers never use up the send budget
