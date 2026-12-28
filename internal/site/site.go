@@ -36,7 +36,8 @@ type Link struct {
 }
 
 type Settings struct {
-	Name        string `json:"name"` // empty keeps the HiveOps logo
+	Name        string `json:"name"`  // empty keeps the HiveOps logo
+	Title       string `json:"title"` // for browser tabs, search results and previews; empty uses the name
 	Tagline     string `json:"tagline"`
 	Description string `json:"description"`
 	Links       []Link `json:"links"`
@@ -79,6 +80,11 @@ func (v Settings) Colour() string {
 	return map[string]string{"midnight": "#6ea8ff", "forest": "#66cf95", "crimson": "#ff8088", "violet": "#bd9bff", "hive": "#ff9f24"}[v.Preset]
 }
 
+// Background is the dark background of the chosen theme.
+func (v Settings) Background() string {
+	return map[string]string{"midnight": "#080c14", "forest": "#090f0c", "crimson": "#110a0b", "violet": "#0d0a13", "hive": "#0b0d0f"}[v.Preset]
+}
+
 var (
 	accentPattern     = regexp.MustCompile(`^#[0-9a-f]{6}$`)
 	repositoryPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_.-]{1,100}$`)
@@ -98,7 +104,7 @@ func check(v Settings) (Settings, error) {
 		what  string
 		limit int
 		lines bool
-	}{{&v.Name, "name", 40, false}, {&v.Tagline, "tagline", 120, false}, {&v.Description, "description", 4000, true}} {
+	}{{&v.Name, "name", 40, false}, {&v.Title, "title", 80, false}, {&v.Tagline, "tagline", 120, false}, {&v.Description, "description", 4000, true}} {
 		if err := text(field.value, field.what, field.limit, field.lines); err != nil {
 			return v, err
 		}

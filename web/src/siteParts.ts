@@ -7,7 +7,7 @@ export const isSitePart = (id: string): id is SitePart => (ids as readonly strin
 
 // `words` are other things people may type to find a part. Only the search uses them.
 export const siteParts: { id?: SitePart; label: string; words: string }[] = [
-  { id: undefined, label: 'Name and look', words: 'branding tagline logo icon favicon theme colours dark light language translation' },
+  { id: undefined, label: 'Name and look', words: 'branding title browser tab search results link preview seo tagline logo icon favicon theme colours dark light language translation' },
   { id: 'festive', label: 'Festive look', words: 'christmas snow winter halloween season decoration' },
   { id: 'about', label: 'About page', words: 'description rules links discord' },
   { id: 'players', label: 'Players', words: 'bots banners gravatar profile pictures tags' },
@@ -18,7 +18,7 @@ export const siteParts: { id?: SitePart; label: string; words: string }[] = [
 
 // Where each setting is shown. A new setting without a place does not compile.
 const places: Record<keyof SiteSettings, SitePart | undefined> = {
-  name: undefined, tagline: undefined, preset: undefined, accent: undefined, mode: undefined, lock_theme: undefined, language: undefined, game_language: undefined,
+  name: undefined, title: undefined, tagline: undefined, preset: undefined, accent: undefined, mode: undefined, lock_theme: undefined, language: undefined, game_language: undefined,
   festive: 'festive',
   about: 'about', description: 'about', links: 'about', show_rules: 'about', public_staff: 'about',
   hide_bots: 'players', banners: 'players', pictures: 'players',

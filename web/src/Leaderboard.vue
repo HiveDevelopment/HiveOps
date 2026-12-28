@@ -8,7 +8,7 @@ import Avatar from './Avatar.vue'
 import Icon from './Icon.vue'
 import { t } from './lang'
 import { amount, boardQuery, boardURL, counted, firstBoard, parseBoard, percent, podium, ratio, sortBy, type Board, type LeaderboardPage, type LeaderboardRow, type Sort } from './stats'
-const props = defineProps<{ public?: boolean; at?: string }>()
+const props = defineProps<{ public?: boolean; at?: string; server?: string }>() // server: only this one
 const emit = defineEmits<{ error: [error: unknown] }>()
 const base = props.at || (props.public ? '/leaderboard' : '/admin/leaderboard')
 const board = ref<Board>(firstBoard), data = ref<LeaderboardPage>(), search = ref(''), error = ref(''), loading = ref(true)
@@ -24,7 +24,7 @@ let current = 0, alive = true
 async function load() {
   const mine = ++current
   try {
-    const v = await api<LeaderboardPage>(`${props.public ? '/public' : ''}/leaderboard?${boardQuery(board.value, 25)}`)
+    const v = await api<LeaderboardPage>(`${props.public ? '/public' : ''}/leaderboard?${boardQuery(props.server ? { ...board.value, server: props.server } : board.value, 25)}`)
     if (alive && mine === current) { data.value = v; error.value = '' }
   } catch (e) { if (alive && mine === current) { data.value = undefined; error.value = e instanceof Error ? e.message : t('Statistics are unavailable.'); if (!props.public) emit('error', e) } }
   finally { if (alive && mine === current) loading.value = false }
@@ -40,8 +40,8 @@ onUnmounted(() => { alive = false; clearInterval(timer); window.removeEventListe
 </script>
 <template>
   <div>
-    <div v-if="public" class="community-title"><div><h1>{{ t('Leaderboard') }}</h1><p class="muted">{{ t('Everybody who has fought on these servers. Pick a column to sort by it.') }}</p></div></div>
-    <div v-else class="page-heading hero"><span class="hero-icon"><Icon name="trophy" :size="24" /></span><div><h1>{{ t('Leaderboard') }}</h1><p class="muted">Everybody who has fought on the servers you can view. Pick a column to sort by it.</p></div></div>
+    <div v-if="public && !server" class="community-title"><div><h1>{{ t('Leaderboard') }}</h1><p class="muted">{{ t('Everybody who has fought on these servers. Pick a column to sort by it.') }}</p></div></div>
+    <div v-else-if="!public" class="page-heading hero"><span class="hero-icon"><Icon name="trophy" :size="24" /></span><div><h1>{{ t('Leaderboard') }}</h1><p class="muted">Everybody who has fought on the servers you can view. Pick a column to sort by it.</p></div></div>
     <p v-if="error" class="alert error" role="alert">{{ error }}</p>
     <ol v-if="first" class="podium" :aria-label="t('Top 3')">
       <li v-for="(r, i) in [0, 1, 2].map(n => first![n])" :key="i" v-reveal :class="`place-${i + 1}`"><span class="medal">{{ i + 1 }}</span>
@@ -51,7 +51,7 @@ onUnmounted(() => { alive = false; clearInterval(timer); window.removeEventListe
         <p v-else class="free">{{ t('This place is still free') }}</p></li>
     </ol>
     <section v-reveal class="panel">
-      <form class="filters" role="search" @submit.prevent="go({ search: search.trim(), page: 1 })"><label class="find"><span class="sr-only">{{ t('Player name') }}</span><input v-model="search" type="search" maxlength="128" :placeholder="t('Search for a player…')" /></label><button>{{ t('Search players') }}</button><label v-if="(data?.servers.length || 0) > 1 || board.server" class="server"><span class="sr-only">{{ t('Server') }}</span><select :value="board.server" @change="go({ server: ($event.target as HTMLSelectElement).value, page: 1 })"><option value="">{{ t('All servers') }}</option><option v-for="s in data?.servers" :key="s.id" :value="s.id">{{ s.name }}</option></select></label></form>
+      <form class="filters" role="search" @submit.prevent="go({ search: search.trim(), page: 1 })"><label class="find"><span class="sr-only">{{ t('Player name') }}</span><input v-model="search" type="search" maxlength="128" :placeholder="t('Search for a player…')" /></label><button>{{ t('Search players') }}</button><label v-if="!props.server && ((data?.servers.length || 0) > 1 || board.server)" class="server"><span class="sr-only">{{ t('Server') }}</span><select :value="board.server" @change="go({ server: ($event.target as HTMLSelectElement).value, page: 1 })"><option value="">{{ t('All servers') }}</option><option v-for="s in data?.servers" :key="s.id" :value="s.id">{{ s.name }}</option></select></label></form>
       <p v-if="loading && !data" class="muted" role="status">{{ t('Loading statistics…') }}</p>
       <template v-if="data">
         <div v-if="data.items.length" class="table-container" :aria-busy="loading"><table><thead><tr><th class="n rank">#</th><th class="player">{{ t('Player') }}</th><th v-for="c in columns" :key="c.id" class="n" :aria-sort="board.sort === c.id ? board.ascending ? 'ascending' : 'descending' : undefined"><a :href="boardURL(base, sortBy(board, c.id))" :class="{ on: board.sort === c.id }">{{ c.label }}<Icon v-if="board.sort === c.id" name="chevron" :size="14" :class="{ up: board.ascending }" /></a></th></tr></thead>

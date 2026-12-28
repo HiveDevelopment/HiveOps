@@ -66,6 +66,7 @@ type API struct {
 	site             *site.Service
 	vault            *security.Vault
 	restart          func()
+	cards            *cards
 	keyMu            sync.Mutex
 	keyWindow        time.Time
 	keyRequests      int
@@ -112,6 +113,7 @@ func NewWithWorkers(s *database.Store, c config.Config, log *slog.Logger, worker
 	a.site = workers.Site
 	a.restart = workers.Restart
 	a.vault, _ = security.NewVault(c.CredentialKey)
+	a.cards = newCards()
 	a.publicSlots = make(chan struct{}, 16)
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/public", a.publicCapabilities)
@@ -259,6 +261,7 @@ func NewWithWorkers(s *database.Store, c config.Config, log *slog.Logger, worker
 	mux.HandleFunc("PUT /api/servers/{id}", a.auth(a.requireServer("servers.manage", a.updateServer)))
 	mux.HandleFunc("DELETE /api/servers/{id}", a.auth(a.requireServer("servers.manage", a.deleteServer)))
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) { fail(w, 404, "endpoint not found") })
+	mux.HandleFunc("GET /preview.jpg", a.previewImage)
 	mux.HandleFunc("GET /robots.txt", a.robots)
 	mux.HandleFunc("GET /sitemap.xml", a.sitemap)
 	mux.Handle("/", a.website(web.Handler()))

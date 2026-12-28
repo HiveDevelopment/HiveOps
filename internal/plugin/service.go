@@ -90,6 +90,16 @@ type Preview struct {
 	Title       string `json:"title"`
 	Description string `json:"description"`
 	Map         string `json:"map,omitempty"` // whose picture to show
+	// For the picture of the link: a small line above the title, and either up to four
+	// numbers or the first three of a list, the best first.
+	Kicker string        `json:"kicker,omitempty"`
+	Facts  []PreviewFact `json:"facts,omitempty"`
+	Rows   []PreviewFact `json:"rows,omitempty"`
+}
+
+type PreviewFact struct {
+	Label string `json:"label"`
+	Value string `json:"value"`
 }
 
 // Request asks for the data of a plugin page.

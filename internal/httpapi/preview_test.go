@@ -1,7 +1,10 @@
 package httpapi
 
 import (
+	"html"
+	"image/jpeg"
 	"net/http/httptest"
+	"net/url"
 	"regexp"
 	"strings"
 	"testing"
@@ -32,7 +35,7 @@ func TestPagesOpenDirectly(t *testing.T) {
 			t.Fatal(path, body)
 		}
 	}
-	for _, path := range []string{"/nope", "/administrator", "/assets/nope.js", "/leaderboard/nope.js", "/api/nope", "/favicon.ico", "/live/nope", "/players/nope", "/players/" + strings.Repeat("a", 64)} {
+	for _, path := range []string{"/nope", "/administrator", "/assets/nope.js", "/leaderboard/nope.js", "/api/nope", "/favicon.ico", "/live/nope", "/live/", "/servers/nope", "/servers/a", "/players/nope", "/players/" + strings.Repeat("a", 64)} {
 		f.open(t, path, 404)
 	}
 	for path, hidden := range map[string]bool{"/admin/players": true, "/login": true, "/players?q=x": true, "/players?page=2": false, "/leaderboard": false} {
@@ -114,9 +117,74 @@ func TestPreviewsShowOnlyWhatIsPublished(t *testing.T) {
 	if body := f.open(t, "/servers?server=a", 200); strings.Contains(body, "Server a") {
 		t.Fatal("a private server is named", body)
 	}
-	f.open(t, "/live/b", 404)
+	for _, path := range []string{"/servers/b", "/servers/b/activity", "/live/b"} {
+		if body := f.open(t, path, 200); !strings.Contains(body, `property="og:title" content="Server b"`) || !strings.Contains(body, `rel="canonical" href="https://stats.example.com/servers/b"`) {
+			t.Fatal(path, body)
+		}
+	}
+	if body := f.open(t, "/servers/a", 404); strings.Contains(body, "Server a") {
+		t.Fatal("a private server is named", body)
+	}
+	if body := f.open(t, "/sitemap.xml", 200); !strings.Contains(body, "/servers/b</loc>") || strings.Contains(body, "/servers/a</loc>") {
+		t.Fatal(body)
+	}
 	f.exec(`UPDATE server_publication SET profiles=0`)
 	if body := f.open(t, player, 404); strings.Contains(body, "Alice") {
 		t.Fatal("a private player is named", body)
 	}
+}
+
+var pictureAddress = regexp.MustCompile(`property="og:image" content="https://stats\.example\.com(/preview\.jpg[^"]+)"`)
+
+func (f *siteFixture) picture(t *testing.T, page string) string {
+	t.Helper()
+	found := pictureAddress.FindStringSubmatch(f.open(t, page, 200))
+	if found == nil {
+		t.Fatal(page, "has no picture")
+	}
+	address := html.UnescapeString(found[1])
+	c, err := jpeg.DecodeConfig(strings.NewReader(f.open(t, address, 200)))
+	if err != nil || c.Width != 1200 || c.Height != 630 {
+		t.Fatal(page, c, err)
+	}
+	return address
+}
+
+func TestSiteTitle(t *testing.T) {
+	f := newSiteFixture(t, func(c *config.Config) { c.PublicWeb = true })
+	before := f.picture(t, "/leaderboard")
+	v := f.site.Settings()
+	v.Name, v.Title = "Bees", "Bee Stats | HiveOps"
+	if err := f.site.Save(t.Context(), "owner", v); err != nil {
+		t.Fatal(err)
+	}
+	for path, part := range map[string]string{"/": "<title>Bee Stats | HiveOps</title>", "/leaderboard": "<title>Leaderboard · Bee Stats | HiveOps</title>", "/players": `property="og:site_name" content="Bee Stats | HiveOps"`, "/about": `name="application-name" content="Bees"`} {
+		if body := f.open(t, path, 200); !strings.Contains(body, part) {
+			t.Fatal(path, body)
+		}
+	}
+	if f.picture(t, "/leaderboard") == before {
+		t.Fatal("the picture keeps its address with another title")
+	}
+	v.Title = strings.Repeat("x", 81)
+	if f.site.Save(t.Context(), "owner", v) == nil {
+		t.Fatal("a very long title is saved")
+	}
+}
+
+func TestPreviewPicturesShowOnlyWhatIsPublished(t *testing.T) {
+	f := newSiteFixture(t, func(c *config.Config) { c.PublicWeb = true })
+	player := "/players/" + identity.ID("iw4x", "abc12345")
+	f.exec(`INSERT INTO server_publication(server_id,published,chat,roster,profiles,join_link) VALUES ('b',1,0,0,1,0)`)
+	for _, page := range []string{"/", "/servers", "/servers/b", "/live/b", "/players?page=2", player, "/commands"} {
+		f.picture(t, page)
+	}
+	address := f.picture(t, player)
+	f.exec(`UPDATE server_publication SET profiles=0`)
+	f.open(t, address, 404)
+	for _, page := range []string{"", "/admin", "/login", "/nope", "/servers/a", "/players?q=x", "//evil.example/", "https://evil.example/players", "/api/public", "%zz"} {
+		f.open(t, "/preview.jpg?page="+url.QueryEscape(page), 404)
+	}
+	closed := newSiteFixture(t, func(c *config.Config) { c.PublicWeb = false })
+	closed.open(t, "/preview.jpg?page=/", 404)
 }

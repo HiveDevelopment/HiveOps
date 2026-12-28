@@ -43,7 +43,7 @@ describe('site search', () => {
   it('links results to pages the reader can open', () => {
     const found: Found = { ...none, more_players: true, players: [{ id: 'p1', game: 'iw4x', name: '^1Ann', matched: 'Old^7Ann', last_observed_at: 1 }, { id: 'p2', game: 'iw4x', name: 'Ben', last_observed_at: 1, public: true }], servers: [{ id: 'a', name: 'Alpha', game: 'iw4x', place: 1 }, { id: 'c', name: 'Gamma', game: 'iw4x', place: 6 }], penalties: [{ id: 'x', player_id: 'p1', name: 'Ann', kind: 'ban', reason: 'aim', server_id: 'a', server_name: 'Alpha', created_at: 1 }], chat: [{ id: 'm1', server_id: 'a', server_name: 'Alpha', player_id: 'p1', name: 'Ann', message: 'hi an', observed_at: 1 }] }
     const staff = foundItems(context(user('viewer', ['players.read']), [server('a', 'Alpha')]), found, 'an')
-    expect(staff.map(i => i.href)).toEqual(['/admin/players/p1', '/players/p2?page=1&page_size=25&q=an', '/admin/players?q=an', '/servers?page=2&page_size=5&server=c', '/admin/players/p1/penalties', '/admin/chat?q=an&message=m1'])
+    expect(staff.map(i => i.href)).toEqual(['/admin/players/p1', '/players/p2?page=1&page_size=25&q=an', '/admin/players?q=an', '/servers/c', '/admin/players/p1/penalties', '/admin/chat?q=an&message=m1'])
     expect(staff[0]!.label).toBe('Ann'); expect(staff[0]!.detail).toContain('OldAnn')
     expect(foundItems(context(user('viewer', [])), found, 'an').find(i => i.group === 'Penalties')!.href).toBe('/admin/servers/a/penalties')
     expect(foundItems(context(null), { ...found, penalties: undefined, chat: undefined }, 'an').filter(i => i.group === 'Servers')).toHaveLength(2)

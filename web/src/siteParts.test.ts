@@ -4,7 +4,7 @@ import { adminURL, parseAdminRoute } from './adminRoutes'
 import { withRole } from './search'
 import { changedParts, siteParts } from './siteParts'
 
-const saved: SiteSettings = { name: '', tagline: '', description: '', links: [], about: false, show_rules: true, public_staff: false, preset: 'hive', accent: '', mode: 'dark', lock_theme: false, festive: '', language: 'en', game_language: 'en', require_two_factor: false, roles: { viewer: { a: true }, admin: { b: false, c: true } }, hide_bots: false, banners: false, pictures: false, update_check: false, update_repository: 'a/b' }
+const saved: SiteSettings = { name: '', title: '', tagline: '', description: '', links: [], about: false, show_rules: true, public_staff: false, preset: 'hive', accent: '', mode: 'dark', lock_theme: false, festive: '', language: 'en', game_language: 'en', require_two_factor: false, roles: { viewer: { a: true }, admin: { b: false, c: true } }, hide_bots: false, banners: false, pictures: false, update_check: false, update_repository: 'a/b' }
 
 describe('parts of the website settings', () => {
   it('have an address each', () => {

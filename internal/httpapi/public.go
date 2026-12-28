@@ -143,13 +143,10 @@ func (a *API) publicServers(w http.ResponseWriter, r *http.Request) {
 		if server.Join {
 			v.JoinURL = joinURL(server.Address, server.Port)
 		}
+		v.BannerURL = a.bannerURL(v.Map)
 		if a.script != nil && a.script.PublicLive(server.ID) {
 			policy, err := a.store.Publication(r.Context(), server.ID)
 			v.Live = err == nil && a.showsLive(policy.Published, policy.Roster, server.ID)
-		}
-		_, bundled := web.MapInfo(v.Map)
-		if (a.config.MapAssetsDir != "" || bundled) && safeMapName.MatchString(v.Map) {
-			v.BannerURL = "/api/public/maps/" + v.Map
 		}
 		result = append(result, v)
 	}
@@ -171,6 +168,14 @@ func joinURL(host string, port int) string {
 	}
 	return "iw4x://" + net.JoinHostPort(host, strconv.Itoa(port))
 }
+
+func (a *API) bannerURL(name string) string {
+	if _, bundled := web.MapInfo(name); (a.config.MapAssetsDir != "" || bundled) && safeMapName.MatchString(name) {
+		return "/api/public/maps/" + name
+	}
+	return ""
+}
+
 func (a *API) publicServerDetails(w http.ResponseWriter, r *http.Request) {
 	policy, policyErr := a.store.Publication(r.Context(), r.PathValue("id"))
 	if errors.Is(policyErr, sql.ErrNoRows) || (policyErr == nil && !policy.Published) {
@@ -201,12 +206,21 @@ func (a *API) publicServerDetails(w http.ResponseWriter, r *http.Request) {
 		fail(w, 503, "community activity unavailable")
 		return
 	}
+	state := monitor.State{}
+	if a.monitor != nil {
+		state = a.monitor.Snapshot()[server.ID]
+	}
+	view := publicServerState(server.ID, server.Name, server.Game, state, time.Now())
+	view.BannerURL = a.bannerURL(view.Map)
+	view.Live = a.showsLive(policy.Published, policy.Roster, server.ID)
+	if policy.Join {
+		view.JoinURL = joinURL(server.Address, server.Port)
+	}
 	current := roster.Snapshot{Status: "disabled", Players: []roster.Player{}}
 	if a.roster != nil && policy.Roster {
 		current = a.roster.Public(r.Context(), server)
 	}
 	if a.monitor != nil && current.Status == "ready" {
-		state := a.monitor.Snapshot()[server.ID]
 		if state.Status != "online" || state.Info["mapname"] != current.Map {
 			current = roster.Snapshot{Status: "waiting", Players: []roster.Player{}}
 		}
@@ -251,7 +265,7 @@ func (a *API) publicServerDetails(w http.ResponseWriter, r *http.Request) {
 		fail(w, 503, "publication changed; refresh shortly")
 		return
 	}
-	send(w, 200, map[string]any{"roster": current, "history": history, "activity": activity, "chat_enabled": a.config.PublicChat && policy.Chat, "sample_interval_seconds": 60, "history_hours": 24})
+	send(w, 200, map[string]any{"server": view, "leaderboard": policy.Profiles, "roster": current, "history": history, "activity": activity, "chat_enabled": a.config.PublicChat && policy.Chat, "sample_interval_seconds": 60, "history_hours": 24})
 }
 func (a *API) publicPlayers(w http.ResponseWriter, r *http.Request) {
 	search := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("q")))

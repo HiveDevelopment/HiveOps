@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
-import { api, type GameServer } from './api'
+import { api, type GameServer, type ScriptOverview } from './api'
+import { adminURL } from './adminRoutes'
 const props = defineProps<{ server?: GameServer; owner: boolean }>()
 const emit = defineEmits<{ saved: [id: string]; registered: [server: GameServer]; cancel: []; partial: [id: string, message: string] }>()
 const savedID = ref(props.server?.id || '')
@@ -9,9 +10,11 @@ const mode = ref(props.server ? 'keep' : 'off'), configured = ref(false), keyAva
 const transport = ref('legacy'), secret = ref(''), acceptLegacy = ref(false), rosterPolling = ref(false), allowControl = ref(false)
 const publication = ref({ published: false, chat: true, roster: true, profiles: true, join: true })
 const banners = ref(false), banner = computed(() => `${window.location.origin}/banners/${savedID.value}.svg`)
-const bannerCode = computed(() => `<a href="${window.location.origin}/servers"><img src="${banner.value}" width="468" height="72" alt="${form.value.name.replace(/[&<>"]/g, '')}"></a>`)
+const bannerCode = computed(() => `<a href="${window.location.origin}/servers/${savedID.value}"><img src="${banner.value}" width="468" height="72" alt="${form.value.name.replace(/[&<>"]/g, '')}"></a>`)
 const publicationReady = ref(!props.server)
 let publicationBefore = ''
+const live = ref<{ public: boolean; delay: number }>(), liveMissing = ref(false) // the 3D live match, once the game script is on for this server
+let liveBefore = ''
 const busy = ref(false), error = ref(''), notice = ref('')
 let mounted = true
 onUnmounted(() => { mounted = false; secret.value = '' })
@@ -26,6 +29,10 @@ onMounted(async () => {
         if (mounted) configured.value = metadata.configured
         const policy = await api<typeof publication.value>(`/servers/${encodeURIComponent(savedID.value)}/publication`)
         if (mounted) { publication.value = policy; publicationBefore = JSON.stringify(policy); publicationReady.value = true }
+        try {
+          const script = (await api<ScriptOverview>('/script-settings')).settings, own = script.live[savedID.value]
+          if (mounted && own && script.servers.some(s => s.server_id === savedID.value && s.enabled)) { live.value = { ...own }; liveBefore = JSON.stringify(live.value) } else if (mounted) liveMissing.value = true
+        } catch { /* the rest can be changed without it */ }
       }
     }
     if (props.owner && savedID.value) { const site = await api<{ settings: { banners: boolean } }>('/site-settings'); if (mounted) banners.value = site.settings.banners }
@@ -46,6 +53,11 @@ async function save() {
       await api(path, { method: 'PUT', body: JSON.stringify({ transport: transport.value, secret: secret.value, accept_legacy: acceptLegacy.value, allow_control: allowControl.value, roster_polling: rosterPolling.value }) })
     } else if (props.owner && mode.value === 'remove') await api(path, { method: 'DELETE' })
     if (props.owner && JSON.stringify(publication.value) !== publicationBefore) await api(`/servers/${encodeURIComponent(saved.id)}/publication`, { method: 'PUT', body: JSON.stringify(publication.value) })
+    if (live.value && JSON.stringify(live.value) !== liveBefore) {
+      const { settings } = await api<ScriptOverview>('/script-settings') // as they are now, so nothing else changes
+      settings.live[saved.id] = live.value
+      await api('/script-settings', { method: 'PUT', body: JSON.stringify(settings) })
+    }
     if (mounted) emit('saved', saved.id)
   } catch (e) {
     if (mounted) {
@@ -87,6 +99,9 @@ async function save() {
         <label class="check-label"><input v-model="publication.chat" type="checkbox" :disabled="!publication.published" />Show public chat (team chat and commands remain excluded)</label>
         <label class="check-label"><input v-model="publication.roster" type="checkbox" :disabled="!publication.published" />Show current-match players, scores and ping</label>
         <label class="check-label"><input v-model="publication.profiles" type="checkbox" :disabled="!publication.published" />Include this server’s observations in public player profiles</label>
+        <template v-if="live"><label class="check-label"><input v-model="live.public" type="checkbox" :disabled="!publication.published || !publication.roster" />Show the live match in 3D (needs the current-match players)</label>
+          <label v-if="live.public" class="delay">Seconds visitors see it late, so nobody can use it to find other players<input v-model.number="live.delay" type="number" min="15" max="300" required /></label></template>
+        <p v-else-if="liveMissing" class="muted">To show the live match in 3D here, first turn on the <a :href="adminURL({ page: 'script' })">game script</a> for this server.</p>
       </div>
       <p class="muted">Chat and roster names have their own switches. Disabling profiles removes profile links and excludes this server’s names and observations from the public player directory. Private staff access and collection continue unchanged.</p>
       <div v-if="savedID && publication.published" class="banner"><h3>Banner for other websites</h3><template v-if="banners"><img :src="banner" width="468" height="72" alt="Banner preview" /><label>Copy this code<textarea :value="bannerCode" rows="3" readonly @focus="($event.target as HTMLTextAreaElement).select()"></textarea></label><p class="muted">It shows the name, map and player count, and works while this server is published. Save first if you only just published it.</p></template><p v-else class="muted">Turn banners on under Website settings to get one.</p></div>
@@ -96,5 +111,5 @@ async function save() {
   </form>
 </template>
 <style scoped>
-h2{margin-top:24px}.banner{display:grid;gap:12px;margin:18px 0;max-width:720px}.banner img{max-width:100%;height:auto}.banner h3{margin:0;font-size:14px}.publication-settings{margin-top:24px}.publication-options{display:grid;gap:12px;margin:18px 0}.credential-fields{display:grid;gap:16px;margin-top:18px;max-width:720px}.check-label{display:flex;align-items:flex-start;gap:10px;font-weight:400}.check-label input{width:auto;flex:none;margin-top:3px}textarea{width:100%;font-family:monospace}
+h2{margin-top:24px}.banner{display:grid;gap:12px;margin:18px 0;max-width:720px}.banner img{max-width:100%;height:auto}.banner h3{margin:0;font-size:14px}.publication-settings{margin-top:24px}.publication-options{display:grid;gap:12px;margin:18px 0}.credential-fields{display:grid;gap:16px;margin-top:18px;max-width:720px}.check-label{display:flex;align-items:flex-start;gap:10px;font-weight:400}.check-label input{width:auto;flex:none;margin-top:3px}p a{color:var(--accent)}.delay input{display:block;width:100px;margin-top:6px}textarea{width:100%;font-family:monospace}
 </style>

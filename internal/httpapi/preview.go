@@ -11,9 +11,11 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
+	"github.com/HiveSoftware/HiveOps/internal/card"
 	"github.com/HiveSoftware/HiveOps/internal/database"
 	"github.com/HiveSoftware/HiveOps/internal/monitor"
 	"github.com/HiveSoftware/HiveOps/internal/plugin"
@@ -33,44 +35,52 @@ type preview struct {
 	kind        string
 	hidden      bool // not for search engines
 	missing     bool
+
+	// Only on the picture.
+	kicker string
+	facts  []card.Fact
+	rows   []card.Fact
 }
 
 var previewTexts = map[string]map[string]string{
 	"de": {
-		"Game servers": "Spielserver", "Players": "Spieler", "Leaderboard": "Bestenliste", "Chat commands": "Chat-Befehle", "About": "Über uns",
-		"Game servers, players and statistics.":   "Spielserver, Spieler und Statistiken.",
-		"Find a player and see their statistics.": "Finde einen Spieler und sieh dir die Statistiken an.",
-		"The players with the most kills.":        "Die Spieler mit den meisten Kills.",
-		"Most kills: %s":                          "Meiste Kills: %s",
-		"The commands for the game chat.":         "Die Befehle für den Spielchat.",
-		"%d kills · %d deaths · K/D %.2f":         "%d Kills · %d Tode · K/D %.2f",
-		"Player profile":                          "Spielerprofil",
-		"%s live":                                 "%s live",
-		"Watch the current match in 3D.":          "Sieh dir das laufende Match in 3D an.",
+		"Game servers": "Spielserver", "Players": "Spieler", "Leaderboard": "Bestenliste", "Chat commands": "Chat-Befehle", "About": "Über uns", "Kills": "Kills", "Deaths": "Tode",
+		"Game servers, players and statistics.":           "Spielserver, Spieler und Statistiken.",
+		"Find a player and see their statistics.":         "Finde einen Spieler und sieh dir die Statistiken an.",
+		"The players with the most kills.":                "Die Spieler mit den meisten Kills.",
+		"Most kills: %s":                                  "Meiste Kills: %s",
+		"The commands for the game chat.":                 "Die Befehle für den Spielchat.",
+		"%d kills · %d deaths · K/D %.2f":                 "%d Kills · %d Tode · K/D %.2f",
+		"Player profile":                                  "Spielerprofil",
+		"%s live":                                         "%s live",
+		"Watch the current match in 3D.":                  "Sieh dir das laufende Match in 3D an.",
+		"The current match, players and latest activity.": "Das laufende Match, die Spieler und was gerade los ist.",
 	},
 	"es": {
-		"Game servers": "Servidores de juego", "Players": "Jugadores", "Leaderboard": "Clasificación", "Chat commands": "Comandos del chat", "About": "Acerca de",
-		"Game servers, players and statistics.":   "Servidores de juego, jugadores y estadísticas.",
-		"Find a player and see their statistics.": "Busca a un jugador y mira sus estadísticas.",
-		"The players with the most kills.":        "Los jugadores con más bajas.",
-		"Most kills: %s":                          "Más bajas: %s",
-		"The commands for the game chat.":         "Los comandos para el chat del juego.",
-		"%d kills · %d deaths · K/D %.2f":         "%d bajas · %d muertes · K/D %.2f",
-		"Player profile":                          "Perfil de jugador",
-		"%s live":                                 "%s en directo",
-		"Watch the current match in 3D.":          "Mira la partida actual en 3D.",
+		"Game servers": "Servidores de juego", "Players": "Jugadores", "Leaderboard": "Clasificación", "Chat commands": "Comandos del chat", "About": "Acerca de", "Kills": "Bajas", "Deaths": "Muertes",
+		"Game servers, players and statistics.":           "Servidores de juego, jugadores y estadísticas.",
+		"Find a player and see their statistics.":         "Busca a un jugador y mira sus estadísticas.",
+		"The players with the most kills.":                "Los jugadores con más bajas.",
+		"Most kills: %s":                                  "Más bajas: %s",
+		"The commands for the game chat.":                 "Los comandos para el chat del juego.",
+		"%d kills · %d deaths · K/D %.2f":                 "%d bajas · %d muertes · K/D %.2f",
+		"Player profile":                                  "Perfil de jugador",
+		"%s live":                                         "%s en directo",
+		"Watch the current match in 3D.":                  "Mira la partida actual en 3D.",
+		"The current match, players and latest activity.": "La partida actual, los jugadores y la actividad reciente.",
 	},
 	"fr": {
-		"Game servers": "Serveurs de jeu", "Players": "Joueurs", "Leaderboard": "Classement", "Chat commands": "Commandes du chat", "About": "À propos",
-		"Game servers, players and statistics.":   "Serveurs de jeu, joueurs et statistiques.",
-		"Find a player and see their statistics.": "Trouve un joueur et vois ses statistiques.",
-		"The players with the most kills.":        "Les joueurs avec le plus d'éliminations.",
-		"Most kills: %s":                          "Le plus d'éliminations : %s",
-		"The commands for the game chat.":         "Les commandes pour le chat du jeu.",
-		"%d kills · %d deaths · K/D %.2f":         "%d éliminations · %d morts · K/D %.2f",
-		"Player profile":                          "Profil du joueur",
-		"%s live":                                 "%s en direct",
-		"Watch the current match in 3D.":          "Regarde la partie en cours en 3D.",
+		"Game servers": "Serveurs de jeu", "Players": "Joueurs", "Leaderboard": "Classement", "Chat commands": "Commandes du chat", "About": "À propos", "Kills": "Éliminations", "Deaths": "Morts",
+		"Game servers, players and statistics.":           "Serveurs de jeu, joueurs et statistiques.",
+		"Find a player and see their statistics.":         "Trouve un joueur et vois ses statistiques.",
+		"The players with the most kills.":                "Les joueurs avec le plus d'éliminations.",
+		"Most kills: %s":                                  "Le plus d'éliminations : %s",
+		"The commands for the game chat.":                 "Les commandes pour le chat du jeu.",
+		"%d kills · %d deaths · K/D %.2f":                 "%d éliminations · %d morts · K/D %.2f",
+		"Player profile":                                  "Profil du joueur",
+		"%s live":                                         "%s en direct",
+		"Watch the current match in 3D.":                  "Regarde la partie en cours en 3D.",
+		"The current match, players and latest activity.": "La partie en cours, les joueurs et l'activité récente.",
 	},
 }
 
@@ -122,29 +132,21 @@ func (a *API) document(r *http.Request, v preview) string {
 	if name == "" {
 		name = "HiveOps"
 	}
-	full, title := name, v.title
+	siteName := siteTitle(settings)
+	full, title := siteName, v.title
 	if title == "" {
-		title = name
-		if v.text != "" {
+		title = siteName
+		if v.text != "" && settings.Title == "" {
 			full += " · " + previewText(settings.Language, "Game servers")
 		}
 	} else {
-		full = title + " · " + name
+		full = title + " · " + siteName
 	}
 	head := web.Index.Head
-	image, large := "", false
 	if a.site != nil {
-		if image = a.imageURL("icon"); image != "" {
-			head = strings.ReplaceAll(head, "/branding/hive-icon.png", html.EscapeString(image))
-		} else {
-			image = a.imageURL("logo")
+		if icon := a.imageURL("icon"); icon != "" {
+			head = strings.ReplaceAll(head, "/branding/hive-icon.png", html.EscapeString(icon))
 		}
-	}
-	if v.mapName != "" && (v.title != "" || image == "") {
-		image, large = "/api/public/maps/"+v.mapName, true
-	}
-	if image == "" && settings.Name == "" {
-		image = "/branding/hive-icon.png"
 	}
 	head = strings.Replace(head, `content="#ff9f24"`, `content="`+html.EscapeString(settings.Colour())+`"`, 1)
 	head = strings.Replace(head, `name="application-name" content="HiveOps"`, `name="application-name" content="`+html.EscapeString(name)+`"`, 1)
@@ -164,26 +166,26 @@ func (a *API) document(r *http.Request, v preview) string {
 		meta("name", "description", v.text)
 		meta("property", "og:title", title)
 		meta("property", "og:description", v.text)
-		if title != name {
-			meta("property", "og:site_name", name)
+		if title != siteName {
+			meta("property", "og:site_name", siteName)
 		}
 		kind := v.kind
 		if kind == "" {
 			kind = "website"
 		}
 		meta("property", "og:type", kind)
-		card := "summary"
+		kindOfCard := "summary"
 		if origin != "" {
 			b.WriteString(`<link rel="canonical" href="` + html.EscapeString(origin+v.path) + `"/>`)
 			meta("property", "og:url", origin+v.path)
-			if image != "" {
-				meta("property", "og:image", origin+image)
-				if large {
-					card = "summary_large_image"
-				}
+			if !v.missing && !v.hidden {
+				meta("property", "og:image", origin+a.cardURL(v))
+				meta("property", "og:image:width", strconv.Itoa(card.Width))
+				meta("property", "og:image:height", strconv.Itoa(card.Height))
+				kindOfCard = "summary_large_image"
 			}
 		}
-		meta("name", "twitter:card", card)
+		meta("name", "twitter:card", kindOfCard)
 	}
 	b.WriteString(web.Index.After)
 	return b.String()
@@ -228,12 +230,15 @@ func (a *API) previewOf(r *http.Request) preview {
 	}
 	switch parts[0] {
 	case "", "servers":
+		if len(parts) > 1 {
+			return a.previewServerPage(ctx, parts, settings.Language, free)
+		}
 		if !free {
 			return home
 		}
 		if id := query.Get("server"); id != "" {
 			if server, ok := a.previewServer(ctx, id); ok {
-				home.title, home.mapName, home.path = server.Name, a.mapPicture(server.Map), "/servers?server="+url.QueryEscape(server.ID)
+				home.title, home.mapName, home.path = server.Name, a.mapPicture(server.Map), "/servers/"+url.PathEscape(server.ID)
 			}
 			return home
 		}
@@ -257,24 +262,37 @@ func (a *API) previewOf(r *http.Request) preview {
 			text = home.text
 		}
 		return preview{title: t("About"), text: short(text, 300), path: "/about"}
-	case "live":
-		v := preview{text: t("Watch the current match in 3D."), path: "/live/" + url.PathEscape(strings.Join(parts[1:], "/")), missing: free}
-		if !free || len(parts) != 2 {
-			return v
-		}
-		policy, err := a.store.Publication(ctx, parts[1])
-		if err != nil {
-			v.missing = errors.Is(err, sql.ErrNoRows)
-			return v
-		}
-		if a.showsLive(policy.Published, policy.Roster, parts[1]) {
-			if server, ok := a.previewServer(ctx, parts[1]); ok {
-				return preview{title: t("%s live", server.Name), text: v.text, path: "/live/" + server.ID, mapName: a.mapPicture(server.Map)}
-			}
-		}
-		return v
+	case "live": // the address of a match before servers had a page
+		return a.previewServerPage(ctx, parts, settings.Language, free)
 	}
 	return home
+}
+
+func (a *API) previewServerPage(ctx context.Context, parts []string, language string, free bool) preview {
+	if len(parts) < 2 {
+		return preview{text: previewText(language, "Game servers, players and statistics."), path: "/servers", missing: true}
+	}
+	v := preview{text: previewText(language, "The current match, players and latest activity."), path: "/servers/" + url.PathEscape(parts[1])}
+	if !free {
+		return v
+	}
+	policy, err := a.store.Publication(ctx, parts[1])
+	if err != nil || !policy.Published {
+		v.missing = err == nil || errors.Is(err, sql.ErrNoRows)
+		return v
+	}
+	server, ok := a.previewServer(ctx, parts[1])
+	if !ok {
+		return v
+	}
+	v.title, v.mapName, v.kicker = server.Name, a.mapPicture(server.Map), previewText(language, "Game servers")
+	if info, ok := web.MapInfo(v.mapName); ok {
+		v.kicker = info.Name
+	}
+	if a.showsLive(policy.Published, policy.Roster, server.ID) && (len(parts) == 2 || parts[2] == "live") {
+		v.title, v.text = previewText(language, "%s live", server.Name), previewText(language, "Watch the current match in 3D.")
+	}
+	return v
 }
 
 func (a *API) previewPlayer(ctx context.Context, parts []string, language string, free bool) preview {
@@ -294,11 +312,13 @@ func (a *API) previewPlayer(ctx context.Context, parts []string, language string
 	}
 	v.title = short(plainName(player.Name), 80)
 	v.text = previewText(language, "Player profile")
+	v.kicker = v.text
 	if a.pluginPreview(ctx, plugin.PagePlayerStats, id, strings.Join(parts[2:], "/"), language, &v) {
 		return v
 	}
 	if stats, err := a.store.PlayerStats(ctx, database.StatScope{}, id); err == nil && stats.Found {
 		v.text = previewText(language, "%d kills · %d deaths · K/D %.2f", stats.Kills, stats.Deaths, stats.KD)
+		v.facts = []card.Fact{{Label: previewText(language, "Kills"), Value: strconv.FormatInt(stats.Kills, 10)}, {Label: previewText(language, "Deaths"), Value: strconv.FormatInt(stats.Deaths, 10)}, {Label: "K/D", Value: strconv.FormatFloat(stats.KD, 'f', 2, 64)}}
 	}
 	return v
 }
@@ -322,8 +342,11 @@ func (a *API) previewBoard(ctx context.Context, parts []string, language string,
 	}
 	names := []string{}
 	for _, row := range page.Items {
-		names = append(names, short(plainName(row.Name), 60))
+		name := short(plainName(row.Name), 60)
+		names = append(names, name)
+		v.rows = append(v.rows, card.Fact{Label: name, Value: strconv.FormatInt(row.Kills, 10)})
 	}
+	v.kicker = previewText(language, "Kills")
 	v.text = previewText(language, "Most kills: %s", strings.Join(names, ", "))
 	return v
 }
@@ -353,6 +376,7 @@ func (a *API) pluginPreview(ctx context.Context, page, player, part, language st
 		return false
 	}
 	v.title, v.text, v.mapName = short(plainName(p.Title), 100), short(plainName(p.Description), 300), a.mapPicture(p.Map)
+	v.kicker, v.facts, v.rows = short(plainName(p.Kicker), 80), pluginFacts(p.Facts, 4), pluginFacts(p.Rows, 3)
 	return true
 }
 
@@ -436,6 +460,17 @@ func (a *API) sitemap(w http.ResponseWriter, r *http.Request) {
 	pages := []string{"/", "/players", "/leaderboard", "/commands"}
 	if a.siteSettingsOrNone().About {
 		pages = append(pages, "/about")
+	}
+	if release, ok := a.takePublic(); ok {
+		ctx, cancel := context.WithTimeout(r.Context(), 1500*time.Millisecond)
+		servers, err := a.store.PublicServers(ctx)
+		cancel()
+		release()
+		for _, server := range servers {
+			if err == nil {
+				pages = append(pages, "/servers/"+url.PathEscape(server.ID))
+			}
+		}
 	}
 	var b strings.Builder
 	b.WriteString(xml.Header + `<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">`)

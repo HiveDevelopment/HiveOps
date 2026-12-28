@@ -11,6 +11,12 @@ import (
 //go:embed all:dist
 var content embed.FS
 
+// File is one file of the website, or nothing.
+func File(name string) []byte {
+	data, _ := content.ReadFile("dist/" + name)
+	return data
+}
+
 func Handler() http.Handler {
 	sub, err := fs.Sub(content, "dist")
 	if err != nil {

@@ -39,6 +39,16 @@ var catalog = func() map[string]MapDescriptor {
 }()
 
 func MapInfo(id string) (MapDescriptor, bool) { v, ok := catalog[id]; return v, ok }
+
+// MapPicture is the bundled picture of a map, or nothing.
+func MapPicture(id string) []byte {
+	v, ok := MapInfo(id)
+	if !ok {
+		return nil
+	}
+	return File("map-gallery/" + v.Artwork)
+}
+
 func MapArtwork(w http.ResponseWriter, r *http.Request, id string) {
 	v, ok := MapInfo(id)
 	if !ok {

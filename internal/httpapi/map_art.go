@@ -36,22 +36,44 @@ func (a *API) weaponArt(w http.ResponseWriter, r *http.Request) {
 	web.WeaponIcon(w, r, name)
 }
 func (a *API) configuredMapArt(w http.ResponseWriter, r *http.Request, name string) bool {
+	return a.mapAsset(w, r, mapArtNames(name))
+}
+
+func mapArtNames(name string) []string {
 	candidates := []string{"art_" + name + ".jpg", name + ".jpg", name + ".png", name + ".webp"}
 	if info, ok := web.MapInfo(name); ok {
 		candidates = append(candidates, info.Artwork)
 	}
-	return a.mapAsset(w, r, candidates)
+	return candidates
 }
 
 // mapAsset serves the first of these files from the owner's own map folder.
 func (a *API) mapAsset(w http.ResponseWriter, r *http.Request, candidates []string) bool {
+	f, info := a.openAsset(candidates)
+	if f == nil {
+		return false
+	}
+	defer f.Close()
+	mime := "image/jpeg"
+	switch filepath.Ext(f.Name()) {
+	case ".png":
+		mime = "image/png"
+	case ".webp":
+		mime = "image/webp"
+	}
+	w.Header().Set("Content-Type", mime)
+	http.ServeContent(w, r, info.Name(), info.ModTime(), f)
+	return true
+}
+
+func (a *API) openAsset(candidates []string) (*os.File, os.FileInfo) {
 	root, err := filepath.EvalSymlinks(a.config.MapAssetsDir)
 	if err != nil {
-		return false
+		return nil, nil
 	}
 	root, err = filepath.Abs(root)
 	if err != nil {
-		return false
+		return nil, nil
 	}
 	for _, candidate := range candidates {
 		path, err := filepath.EvalSymlinks(filepath.Join(root, candidate))
@@ -71,17 +93,7 @@ func (a *API) mapAsset(w http.ResponseWriter, r *http.Request, candidates []stri
 			f.Close()
 			continue
 		}
-		mime := "image/jpeg"
-		switch filepath.Ext(candidate) {
-		case ".png":
-			mime = "image/png"
-		case ".webp":
-			mime = "image/webp"
-		}
-		w.Header().Set("Content-Type", mime)
-		http.ServeContent(w, r, candidate, info.ModTime(), f)
-		f.Close()
-		return true
+		return f, info
 	}
-	return false
+	return nil, nil
 }

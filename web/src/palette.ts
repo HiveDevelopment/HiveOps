@@ -96,10 +96,10 @@ export function allPlayers(c: Context, query: string): string {
 }
 
 export function foundItems(c: Context, found: Found, query: string): Item[] {
-  const items: Item[] = [], size = defaultPageSize('servers'), profiles = !!c.user?.permissions.includes('players.read')
+  const items: Item[] = [], profiles = !!c.user?.permissions.includes('players.read')
   for (const p of found.players) items.push({ key: `player:${p.id}`, group: 'Players', label: cleanName(p.name) || p.name, detail: join(p.matched && t('Earlier name: {0}', cleanName(p.matched)), t('Recorded {0}', day(p.last_observed_at))), icon: 'users', href: p.public ? directoryURL('players', 1, defaultPageSize('players'), query, p.id) : adminURL({ page: 'players', playerID: p.id }) })
   if (found.more_players) items.push({ key: 'players:all', group: 'Players', label: t('All players matching “{0}”', query), icon: 'search', href: allPlayers(c, query) })
-  for (const s of found.servers) if (!c.user || !c.servers.some(own => own.id === s.id)) items.push({ key: `public-server:${s.id}`, group: c.user ? 'Community servers' : 'Servers', label: s.name, detail: s.game.toUpperCase(), icon: 'server', href: `${directoryURL('servers', Math.ceil(s.place / size), size)}&server=${encodeURIComponent(s.id)}` })
+  for (const s of found.servers) if (!c.user || !c.servers.some(own => own.id === s.id)) items.push({ key: `public-server:${s.id}`, group: c.user ? 'Community servers' : 'Servers', label: s.name, detail: s.game.toUpperCase(), icon: 'server', href: `/servers/${encodeURIComponent(s.id)}` })
   for (const v of found.commands) items.push({ key: `command:${v.name}`, group: 'Commands', label: v.name, detail: v.description, icon: 'chat', href: c.user ? adminURL({ page: 'commands' }) : '/commands' })
   for (const p of found.penalties || []) items.push({ key: `penalty:${p.id}`, group: 'Penalties', label: join(cleanName(p.name), penaltyLabels[p.kind] || p.kind), detail: join(p.reason, p.server_id ? p.server_name : t('All servers'), day(p.created_at)), icon: 'shield', href: profiles ? adminURL({ page: 'players', playerID: p.player_id, tab: 'penalties' }) : p.server_id ? adminURL({ page: 'servers', serverID: p.server_id, mode: 'detail', section: 'penalties' }) : adminURL({ page: 'servers' }) })
   for (const r of found.reports || []) items.push({ key: `report:${r.id}`, group: 'Player reports', label: cleanName(r.target_name), detail: join(r.reason, r.server_name, day(r.created_at)), icon: 'alert', href: adminURL({ page: 'reports' }) })

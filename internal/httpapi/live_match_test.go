@@ -102,6 +102,9 @@ func TestLiveMatchAccess(t *testing.T) {
 		if listed := strings.Contains(call("", "GET", "/api/public/servers", nil, 200), `"live":true`); listed != all {
 			t.Fatal(v, listed)
 		}
+		if body := call("", "GET", "/api/public/servers/a", nil, map[bool]int{true: 200, false: 404}[v[0]]); strings.Contains(body, `"live":true`) != all || strings.Contains(body, "127.0.0.1") {
+			t.Fatal(v, body)
+		}
 	}
 	call("", "GET", "/api/public/servers/b/live", nil, 404)
 	call("", "GET", "/api/public/servers/unknown/live", nil, 404)

@@ -3,10 +3,11 @@ import { addressChanged } from './address'
 import { api } from './api'
 import { chooseLanguage } from './lang'
 
-export interface Look { name: string; tagline: string; preset: string; accent: string; mode: string; lock_theme: boolean; festive: string; language: string; about: boolean; pictures: boolean; logo: string; icon: string }
-export const look = reactive<Look>({ name: '', tagline: '', preset: 'hive', accent: '', mode: 'dark', lock_theme: false, festive: '', language: 'en', about: false, pictures: false, logo: '', icon: '' })
+export interface Look { name: string; title: string; tagline: string; preset: string; accent: string; mode: string; lock_theme: boolean; festive: string; language: string; about: boolean; pictures: boolean; logo: string; icon: string }
+export const look = reactive<Look>({ name: '', title: '', tagline: '', preset: 'hive', accent: '', mode: 'dark', lock_theme: false, festive: '', language: 'en', about: false, pictures: false, logo: '', icon: '' })
 const own = reactive({ theme: '' })
 export const siteName = computed(() => look.name || 'HiveOps')
+export const siteTitle = computed(() => look.title || siteName.value)
 export const theme = computed(() => (!look.lock_theme && own.theme) || (look.mode === 'light' ? 'light' : 'dark'))
 
 export type RGB = [number, number, number]
@@ -33,7 +34,7 @@ export function applyLook() {
 // The server names the page that was opened first, often better than is known here, such
 // as a match. After that the website does it.
 let moved = false
-export function pageTitle(page: string, always = false) { if (moved || always) document.title = page ? `${page} · ${siteName.value}` : siteName.value }
+export function pageTitle(page: string, always = false) { if (moved || always) document.title = page ? `${page} · ${siteTitle.value}` : siteTitle.value }
 export function toggleTheme() { own.theme = theme.value === 'dark' ? 'light' : 'dark'; localStorage.setItem('hiveops-theme', own.theme); applyLook() }
 export async function loadLook() {
   window.addEventListener(addressChanged, () => { moved = true }, { once: true })

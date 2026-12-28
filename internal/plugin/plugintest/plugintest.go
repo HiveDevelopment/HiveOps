@@ -74,7 +74,7 @@ var Sample = plugin.Definition{
 					if r.Query.Get("page") != plugin.PageLeaderboard || r.Query.Get("part") != "match/1" {
 						return nil, plugin.PageError{Status: 404, Text: "page not found"}
 					}
-					return plugin.Preview{Title: "Match <1>", Description: r.Servers[0].Name, Map: "mp_rust"}, nil
+					return plugin.Preview{Title: "Match <1>", Description: r.Servers[0].Name, Map: "mp_rust", Kicker: "Final", Rows: []plugin.PreviewFact{{Label: "Alice", Value: "3"}}}, nil
 				case "line":
 					return <-lines, nil
 				case "panic":

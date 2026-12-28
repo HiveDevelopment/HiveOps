@@ -21,11 +21,11 @@ import (
 // siteLook is what a visitor needs before the first page can be drawn.
 func (a *API) siteLook(w http.ResponseWriter, _ *http.Request) {
 	if a.site == nil {
-		send(w, 200, map[string]any{"name": "", "tagline": "", "preset": "hive", "accent": "", "mode": "dark", "lock_theme": false, "festive": "", "language": "en", "about": false, "pictures": false, "logo": "", "icon": ""})
+		send(w, 200, map[string]any{"name": "", "title": "", "tagline": "", "preset": "hive", "accent": "", "mode": "dark", "lock_theme": false, "festive": "", "language": "en", "about": false, "pictures": false, "logo": "", "icon": ""})
 		return
 	}
 	v := a.site.Settings()
-	send(w, 200, map[string]any{"name": v.Name, "tagline": v.Tagline, "preset": v.Preset, "accent": v.Accent, "mode": v.Mode, "lock_theme": v.LockTheme, "festive": v.FestiveNow(time.Now()), "language": v.Language, "about": v.About && a.config.PublicWeb, "pictures": v.Pictures, "logo": a.imageURL("logo"), "icon": a.imageURL("icon")})
+	send(w, 200, map[string]any{"name": v.Name, "title": v.Title, "tagline": v.Tagline, "preset": v.Preset, "accent": v.Accent, "mode": v.Mode, "lock_theme": v.LockTheme, "festive": v.FestiveNow(time.Now()), "language": v.Language, "about": v.About && a.config.PublicWeb, "pictures": v.Pictures, "logo": a.imageURL("logo"), "icon": a.imageURL("icon")})
 }
 
 func (a *API) imageURL(kind string) string {
