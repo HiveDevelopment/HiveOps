@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, ref } from 'vue'
+import { address, addressChanged, openAddress } from './address'
+import { computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { api, type ChatHelp } from './api'
 import CommandList from './CommandList.vue'
 import DirectoryPagination from './DirectoryPagination.vue'
 import { directoryParams, directoryQuery, directoryURL, defaultPageSize, type Directory, type DirectoryPage } from './directoryRoutes'
 import { language, languages, setLanguage, t } from './lang'
-import { look, siteName } from './look'
+import { look, pageTitle, siteName } from './look'
 import { lessMotion, seasonOf, stopped, toggleMotion } from './festive'
 import FestiveArt from './FestiveArt.vue'
 import FestiveDrift from './FestiveDrift.vue'
@@ -59,7 +60,7 @@ async function load(silent = false) {
 }
 function route() {
   if (!enabled.value) return
-  const [path, query = ''] = window.location.hash.slice(1).split('?'); const parts = (path || '/servers').split('/').filter(Boolean)
+  const [path, query = ''] = address().split('?'); const parts = (path || '/servers').split('/').filter(Boolean)
   showCommands.value = parts[0] === 'commands'; showAbout.value = parts[0] === 'about' && look.about
   showBoard.value = parts[0] === 'leaderboard'; watched.value = parts[0] === 'live' && /^[a-zA-Z0-9_-]{1,64}$/.test(parts[1] || '') ? parts[1]! : ''
   if (showAbout.value || showBoard.value || watched.value) { generation++; controller?.abort(); loading.value = false; error.value = ''; return }
@@ -83,32 +84,34 @@ async function loadCommands() {
 }
 function openFirst() {
   const target = directoryURL(section.value, 1, defaultPageSize(section.value))
-  if (window.location.hash === target) route(); else window.location.hash = target
+  if (address() === target) route(); else openAddress(target)
 }
 function find() {
   const target = directoryURL('players', 1, size.value, search.value.trim())
-  if (window.location.hash === target) void load(); else window.location.hash = target
+  if (address() === target) void load(); else openAddress(target)
 }
+const heading = computed(() => showBoard.value ? t('Leaderboard') : showCommands.value ? t('Chat commands') : showAbout.value ? t('About') : watched.value ? t('Live') : section.value === 'players' ? profile.value ? cleanName(profile.value.name) || profile.value.name : t('Players') : '')
+watch([heading, () => address()], () => pageTitle(heading.value))
 onMounted(async () => {
-  window.addEventListener('hashchange', route)
+  window.addEventListener(addressChanged, route)
   try { const capabilities = await api<{ enabled: boolean; pages?: Pages }>('/public'); if (!mounted) return; enabled.value = capabilities.enabled; pluginPages.public = capabilities.pages || {}; emit('enabled', enabled.value); if (enabled.value) route(); else loading.value = false } catch (e) { if (mounted) { fail(e); loading.value = false } }
   if (!mounted) return
   timer = setInterval(async () => { if (!enabled.value || other.value || profileID.value || document.hidden || loading.value || polling || error.value) return; polling = true; try { await load(true) } finally { polling = false } }, 15000)
 })
-onUnmounted(() => { mounted = false; generation++; controller?.abort(); clearInterval(timer); window.removeEventListener('hashchange', route) })
+onUnmounted(() => { mounted = false; generation++; controller?.abort(); clearInterval(timer); window.removeEventListener(addressChanged, route) })
 </script>
 
 <template>
   <div class="community-shell" :data-festive="look.festive || undefined" :style="{ '--glow': seasonOf(look.festive)?.glow }">
     <FestiveDrift v-if="look.festive" :season="look.festive" />
-    <header class="community-header"><a href="#/servers" :aria-label="siteName"><Brand /></a><nav aria-label="Community"><a href="#/servers" :class="{ selected: !other && section === 'servers' }" :aria-current="!other && section === 'servers' ? 'page' : undefined"><Icon name="server" :size="17" />{{ t('Servers') }}</a><a href="#/players" :class="{ selected: !other && section === 'players' }" :aria-current="!other && section === 'players' ? 'page' : undefined"><Icon name="users" :size="17" />{{ t('Players') }}</a><a href="#/leaderboard" :class="{ selected: showBoard }" :aria-current="showBoard ? 'page' : undefined"><Icon name="trophy" :size="17" />{{ t('Leaderboard') }}</a><a href="#/commands" :class="{ selected: showCommands }" :aria-current="showCommands ? 'page' : undefined"><Icon name="chat" :size="17" />{{ t('Commands') }}</a><a v-if="look.about" href="#/about" :class="{ selected: showAbout }" :aria-current="showAbout ? 'page' : undefined"><Icon name="shield" :size="17" />{{ t('About') }}</a></nav><SearchButton v-if="enabled" class="community-find" :label="t('Search for a player…')" @open="emit('search')" /><div class="community-actions"><button v-if="!look.lock_theme" class="icon-button" :aria-label="t('Toggle theme')" @click="emit('theme')"><Icon name="sun" :size="18" /></button><a class="button" :href="signedIn ? '#/admin/dashboard' : '#/login'"><Icon name="shield" :size="16" />{{ signedIn ? t('Administration') : t('Staff sign in') }}</a></div><FestiveArt v-if="look.festive" :season="look.festive" kind="garland" /></header>
+    <header class="community-header"><a href="/servers" :aria-label="siteName"><Brand /></a><nav aria-label="Community"><a href="/servers" :class="{ selected: !other && section === 'servers' }" :aria-current="!other && section === 'servers' ? 'page' : undefined"><Icon name="server" :size="17" />{{ t('Servers') }}</a><a href="/players" :class="{ selected: !other && section === 'players' }" :aria-current="!other && section === 'players' ? 'page' : undefined"><Icon name="users" :size="17" />{{ t('Players') }}</a><a href="/leaderboard" :class="{ selected: showBoard }" :aria-current="showBoard ? 'page' : undefined"><Icon name="trophy" :size="17" />{{ t('Leaderboard') }}</a><a href="/commands" :class="{ selected: showCommands }" :aria-current="showCommands ? 'page' : undefined"><Icon name="chat" :size="17" />{{ t('Commands') }}</a><a v-if="look.about" href="/about" :class="{ selected: showAbout }" :aria-current="showAbout ? 'page' : undefined"><Icon name="shield" :size="17" />{{ t('About') }}</a></nav><SearchButton v-if="enabled" class="community-find" :label="t('Search for a player…')" @open="emit('search')" /><div class="community-actions"><button v-if="!look.lock_theme" class="icon-button" :aria-label="t('Toggle theme')" @click="emit('theme')"><Icon name="sun" :size="18" /></button><a class="button" :href="signedIn ? '/admin/dashboard' : '/login'"><Icon name="shield" :size="16" />{{ signedIn ? t('Administration') : t('Staff sign in') }}</a></div><FestiveArt v-if="look.festive" :season="look.festive" kind="garland" /></header>
     <main class="community-main">
       <Announcements v-if="enabled" />
       <p v-if="error" class="alert error" role="alert">{{ error }} <a v-if="!other" :href="directoryURL(section, 1, defaultPageSize(section))" @click.prevent="openFirst">{{ t('Open first page') }}</a></p>
       <section v-if="!enabled" class="panel"><h1>{{ t('Community pages are disabled') }}</h1><p class="muted">{{ t('This installation currently provides staff access only.') }}</p></section>
       <PublicAbout v-else-if="showAbout" />
       <BoardPage v-else-if="showBoard" public />
-      <template v-else-if="watched"><a class="community-back" :href="`#/servers?server=${watched}`">← {{ t('Servers') }}</a><LiveMatch :server="watched" public :profile="profileLink" /></template>
+      <template v-else-if="watched"><a class="community-back" :href="`/servers?server=${watched}`">← {{ t('Servers') }}</a><LiveMatch :server="watched" public :profile="profileLink" /></template>
       <template v-else-if="showCommands">
         <div class="community-title"><div><h1>{{ t('Chat commands') }}</h1><p class="muted">{{ t('Type these in game chat.') }}</p></div></div>
         <p v-if="loading" class="muted" role="status">{{ t('Loading commands…') }}</p>

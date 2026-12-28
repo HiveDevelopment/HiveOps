@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { address, addressChanged, openAddress } from './address'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { api } from './api'
 import { adminURL } from './adminRoutes'
@@ -9,16 +10,16 @@ import { t } from './lang'
 import { amount, boardQuery, boardURL, counted, firstBoard, parseBoard, percent, podium, ratio, sortBy, type Board, type LeaderboardPage, type LeaderboardRow, type Sort } from './stats'
 const props = defineProps<{ public?: boolean; at?: string }>()
 const emit = defineEmits<{ error: [error: unknown] }>()
-const base = props.at || (props.public ? '#/leaderboard' : '#/admin/leaderboard')
+const base = props.at || (props.public ? '/leaderboard' : '/admin/leaderboard')
 const board = ref<Board>(firstBoard), data = ref<LeaderboardPage>(), search = ref(''), error = ref(''), loading = ref(true)
 const columns = computed(() => ([['kills', t('Kills')], ['deaths', t('Deaths')], ['kd', 'K/D'], ['streak', t('Best streak')], ['wins', t('Wins')], ['losses', t('Losses')], ['accuracy', t('Accuracy')]] as [Sort, string][]).map(([id, label]) => ({ id, label })))
 const value = (r: LeaderboardRow, c: Sort) => c === 'kd' ? ratio(r.kd) : c === 'accuracy' ? percent(r.accuracy) : amount(c === 'streak' ? counted(r.best_streak, r.kills) : r[c])
 const first = computed(() => props.public && data.value ? podium(data.value, board.value) : undefined)
 const sorted = computed(() => columns.value.find(c => c.id === board.value.sort)!)
 const others = computed(() => columns.value.filter(c => c.id !== board.value.sort && ['kills', 'kd', 'streak', 'wins'].includes(c.id)).slice(0, 3))
-const profile = (id: string) => props.public ? `#/players/${id}` : adminURL({ page: 'players', playerID: id, tab: 'stats' })
+const profile = (id: string) => props.public ? `/players/${id}` : adminURL({ page: 'players', playerID: id, tab: 'stats' })
 const link = (change: Partial<Board>) => boardURL(base, { ...board.value, ...change })
-function go(change: Partial<Board>) { window.location.hash = link(change) }
+function go(change: Partial<Board>) { openAddress(link(change)) }
 let current = 0, alive = true
 async function load() {
   const mine = ++current
@@ -29,13 +30,13 @@ async function load() {
   finally { if (alive && mine === current) loading.value = false }
 }
 function route() {
-  if (window.location.hash.split('?')[0] !== base) return
-  board.value = parseBoard(window.location.hash); search.value = board.value.search; loading.value = true
+  if (address().split('?')[0] !== base) return
+  board.value = parseBoard(address()); search.value = board.value.search; loading.value = true
   void load()
 }
 const timer = setInterval(() => { if (!document.hidden && !loading.value) void load() }, 30000)
-onMounted(() => { window.addEventListener('hashchange', route); route() })
-onUnmounted(() => { alive = false; clearInterval(timer); window.removeEventListener('hashchange', route) })
+onMounted(() => { window.addEventListener(addressChanged, route); route() })
+onUnmounted(() => { alive = false; clearInterval(timer); window.removeEventListener(addressChanged, route) })
 </script>
 <template>
   <div>

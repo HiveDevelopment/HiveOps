@@ -26,7 +26,7 @@ import (
 
 // API counts the ways HiveOps and plugin programs talk. A plugin must be made for
 // this one and for the same database schema, because it reads HiveOps' tables.
-const API = 1
+const API = 2
 
 const (
 	folderName   = "plugins"

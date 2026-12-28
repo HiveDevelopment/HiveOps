@@ -64,7 +64,9 @@ if [ ! -x "$go" ]; then
 	rm -rf "$cache/unpack" "$cache/$file" "$cache/$file.sha256"
 fi
 echo "Building HiveOps. The first time takes a few minutes."
-(cd "$source" && env HOME="$cache" GOPATH="$cache/path" GOCACHE="$cache/build" GOTOOLCHAIN=local GOFLAGS=-buildvcs=false CGO_ENABLED=0 GOOS=linux GOARCH="$arch" \
+# When Go's download site refuses a file, it comes from the project itself. go.sum
+# checks it either way.
+(cd "$source" && env GOPROXY="${GOPROXY:-https://proxy.golang.org|direct}" HOME="$cache" GOPATH="$cache/path" GOCACHE="$cache/build" GOTOOLCHAIN=local GOFLAGS=-buildvcs=false CGO_ENABLED=0 GOOS=linux GOARCH="$arch" \
 	"$go" build -trimpath -ldflags="-s -w" -o "$cache/hiveops" ./cmd/hiveops) || stop "HiveOps could not be built"
 
 as_hiveops() { (cd "$home" && runuser -u hiveops -- "$@"); }

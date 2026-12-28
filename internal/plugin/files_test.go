@@ -265,7 +265,7 @@ func TestUnusablePluginFilesAreExplained(t *testing.T) {
 		z.Close()
 	}
 	pack("other.zip", map[string]string{"plugin.json": `{"id":"other","name":"Other","api":1,"schema":3,"hiveops":"0.1.0"}`})
-	pack("system.zip", map[string]string{"plugin.json": `{"id":"system","name":"System","api":1,"schema":` + schema() + `,"programs":{"plan9/arm":"bin/x"}}`})
+	pack("system.zip", map[string]string{"plugin.json": `{"id":"system","name":"System","api":2,"schema":` + schema() + `,"programs":{"plan9/arm":"bin/x"}}`})
 	pack("path.zip", map[string]string{"plugin.json": `{"id":"path","name":"Path"}`, "../evil": "x"})
 	pack("none.zip", map[string]string{"readme.txt": "x"})
 	if err := os.WriteFile(filepath.Join(folder, "cut.zip"), []byte("PK"), 0o600); err != nil {

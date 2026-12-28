@@ -50,6 +50,8 @@ if (-not $go) {
 Write-Host 'Building HiveOps. The first time takes a few minutes.'
 $new = Join-Path $root 'bin\hiveops-new.exe'
 $env:CGO_ENABLED = '0'
+# When Go's download site refuses a file, it comes from the project itself.
+if (-not $env:GOPROXY) { $env:GOPROXY = 'https://proxy.golang.org|direct' }
 & $go build -trimpath -buildvcs=false -ldflags='-s -w' -o $new ./cmd/hiveops
 Check 'HiveOps could not be built'
 

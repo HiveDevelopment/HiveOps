@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { address, addressChanged, openAddress } from './address'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import Leaderboard from './Leaderboard.vue'
 import { t } from './lang'
@@ -7,16 +8,16 @@ import { ownPage, pagesOf } from './pluginPages'
 // The leaderboard of HiveOps, or of a plugin that stands in for it.
 const props = defineProps<{ public?: boolean }>()
 const emit = defineEmits<{ error: [error: unknown] }>()
-const base = props.public ? '#/leaderboard' : '#/admin/leaderboard'
+const base = props.public ? '/leaderboard' : '/admin/leaderboard'
 const part = ref(''), pages = computed(() => pagesOf(props.public)), plugin = computed(() => pages.value?.leaderboard)
 function route() {
-  const path = window.location.hash.split('?')[0]!
+  const path = address().split('?')[0]!
   if (path === base || path.startsWith(`${base}/`)) part.value = path.slice(base.length + 1)
 }
 // Without the plugin its parts are only the leaderboard.
-watch([pages, part], () => { if (pages.value && !plugin.value && part.value) window.location.replace(base) }, { immediate: false })
-onMounted(() => { route(); window.addEventListener('hashchange', route) })
-onUnmounted(() => window.removeEventListener('hashchange', route))
+watch([pages, part], () => { if (pages.value && !plugin.value && part.value) openAddress(base, true) }, { immediate: false })
+onMounted(() => { route(); window.addEventListener(addressChanged, route) })
+onUnmounted(() => window.removeEventListener(addressChanged, route))
 </script>
 <template>
   <p v-if="!pages" class="muted" role="status">{{ t('Loading statistics…') }}</p>

@@ -3,7 +3,7 @@ import { directoryParams, directoryURL, nextDirectoryPage } from './directoryRou
 describe('public directory navigation', () => {
   it('preserves search and page context through profiles and return links', () => {
     const url = directoryURL('players', 3, 10, 'Name %_! 日本語', 'player-id')
-    expect(url.startsWith('#/players/player-id?')).toBe(true)
+    expect(url.startsWith('/players/player-id?')).toBe(true)
     expect(directoryParams('players', url.split('?')[1]!)).toEqual({ page: 3, size: 10, search: 'Name %_! 日本語' })
     expect(directoryURL('players', 1, 10, 'new search')).toContain('page=1&')
   })

@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, provide, ref, watch } from 'vue'
+import { address, addressChanged, openAddress } from './address'
+import { computed, nextTick, onMounted, onUnmounted, provide, ref, watch, watchEffect } from 'vue'
 import { api, APIError, may, type User, type GameServer, type Diagnostics, type ServerState, type GameEvent, type Summary, type LogSourceStatus, type AlertList } from './api'
 import Brand from './Brand.vue'
 import Icon from './Icon.vue'
@@ -31,7 +32,7 @@ import ChatSearch from './ChatSearch.vue'
 import StaffList from './StaffList.vue'
 import SiteSettings from './SiteSettings.vue'
 import { t } from './lang'
-import { look, siteName, theme, toggleTheme } from './look'
+import { look, pageTitle, siteName, theme, toggleTheme } from './look'
 import FestiveArt from './FestiveArt.vue'
 import FestiveDrift from './FestiveDrift.vue'
 import PublicWebfront from './PublicWebfront.vue'
@@ -40,18 +41,18 @@ import { permissions, profileLinks } from './links'
 import { isSearchKey } from './palette'
 import { providerName } from './labels'
 
-const route = ref(parseAdminRoute(window.location.hash))
-const publicPage = ref(!isStaffRoute(window.location.hash))
-function setRoute(hash: string) { window.location.hash = hash; syncPublicRoute() }
-function showLogin() { setRoute('#/login') }
-function showAdmin() { setRoute('#/admin/dashboard') }
-function showCommunity() { setRoute('#/servers') }
-let syncedHash = window.location.hash
+const route = ref(parseAdminRoute(address()))
+const publicPage = ref(!isStaffRoute(address()))
+function setRoute(to: string) { openAddress(to); syncPublicRoute() }
+function showLogin() { setRoute('/login') }
+function showAdmin() { setRoute('/admin/dashboard') }
+function showCommunity() { setRoute('/servers') }
+let shown = address()
 function syncPublicRoute() {
-  if (syncedHash === window.location.hash) return
-  syncedHash = window.location.hash
-  publicPage.value = !isStaffRoute(window.location.hash)
-  route.value = parseAdminRoute(window.location.hash)
+  if (shown === address()) return
+  shown = address()
+  publicPage.value = !isStaffRoute(address())
+  route.value = parseAdminRoute(address())
   error.value = ''; mobileOpen.value = false
   if (user.value && !publicPage.value && (page.value === 'activity' || page.value === 'dashboard')) void reload()
 }
@@ -79,6 +80,7 @@ const menu = computed(() => menuFor(user.value))
 const opened = computed(() => page.value === 'account' || menu.value.some(g => g.entries.some(e => e.page === page.value)))
 const count = (target: string) => target === 'servers' ? String(servers.value.length) : target === 'alerts' && alerts.value ? String(alerts.value) : ''
 const pageLabel = computed(() => t(page.value === 'account' ? 'My account' : groups.flatMap(g => g.entries).find(e => e.page === page.value)?.label || 'Dashboard'))
+watchEffect(() => { if (!publicPage.value) pageTitle(user.value ? pageLabel.value : t('Sign in'), true) })
 const username = ref('admin')
 const password = ref('')
 const withCode = ref(false), second = ref(''), asksSecond = ref(false)
@@ -135,7 +137,7 @@ async function login() {
     const body = { username: username.value, two_factor_code: second.value, ...(withCode.value ? { code: password.value } : { password: password.value }) }
     user.value = await api<User>(withCode.value ? '/auth/game-code' : '/auth/login', { method: 'POST', body: JSON.stringify(body) })
     password.value = ''; second.value = ''; asksSecond.value = false
-    if (!window.location.hash.startsWith('#/admin')) showAdmin()
+    if (!address().startsWith('/admin')) showAdmin()
     await refresh()
   } catch (e) {
     showError(e)
@@ -154,9 +156,9 @@ async function logout() {
 async function reload() { if (busy.value) return; error.value = ''; busy.value = true; try { await refresh() } catch (e) { showError(e) } finally { busy.value = false } }
 let refreshTimer: ReturnType<typeof setInterval> | undefined
 let polling = false
-onUnmounted(() => { window.removeEventListener('keydown', searchKey); clearInterval(refreshTimer); stopActivity(); mobileQuery.removeEventListener('change', updateBreakpoint); document.removeEventListener('visibilitychange', visibilityChanged); window.removeEventListener('hashchange', syncPublicRoute) })
+onUnmounted(() => { window.removeEventListener('keydown', searchKey); clearInterval(refreshTimer); stopActivity(); mobileQuery.removeEventListener('change', updateBreakpoint); document.removeEventListener('visibilitychange', visibilityChanged); window.removeEventListener(addressChanged, syncPublicRoute) })
 onMounted(async () => {
-  window.addEventListener('hashchange', syncPublicRoute)
+  window.addEventListener(addressChanged, syncPublicRoute)
   window.addEventListener('keydown', searchKey)
   mobileQuery.addEventListener('change', updateBreakpoint)
   document.addEventListener('visibilitychange', visibilityChanged)
@@ -185,7 +187,7 @@ onMounted(async () => {
         <button class="primary" :disabled="busy">{{ busy ? t('Signing in…') : t('Sign in') }}<Icon name="arrow" :size="16" /></button>
       </form>
       <button class="text-button" @click="withCode = !withCode; password = ''; second = ''; asksSecond = false; error = ''">{{ withCode ? t('Use my password') : t('Use a code from game chat') }}</button>
-      <a class="button text-button" href="#/servers">← {{ t('Browse community') }}</a>
+      <a class="button text-button" href="/servers">← {{ t('Browse community') }}</a>
       <p class="setup-help">First installation? Create your owner account:<br/><code>hiveops --setup-admin --username admin</code></p>
       <p class="setup-help">Forgotten password? On the HiveOps host, run:<br/><code>hiveops --reset-password --username admin</code></p>
       <div class="login-footer"><span>Modern game server administration.</span><button v-if="!look.lock_theme" class="icon-button" :aria-label="theme === 'dark' ? 'Use light theme' : 'Use dark theme'" @click="toggleTheme"><Icon :name="theme === 'dark' ? 'sun' : 'moon'" /></button></div>
@@ -198,7 +200,7 @@ onMounted(async () => {
       <nav>
         <div v-for="group in menu" :key="group.label" class="nav-group"><span class="nav-group-label">{{ t(group.label) }}</span><a v-for="entry in group.entries" :key="entry.page" :href="adminURL({ page: entry.page })" :class="{ active: page === entry.page }" :aria-current="page === entry.page ? 'page' : undefined" :title="t(entry.label)" @click="mobileOpen = false"><Icon :name="entry.icon" /><span>{{ t(entry.label) }}</span><small v-if="count(entry.page)">{{ count(entry.page) }}</small></a></div>
       </nav>
-      <div class="sidebar-footer"><a class="button text-button" href="#/servers">{{ t('Community webfront') }}</a><span>HiveSoftware</span><small>HiveOps {{ diagnostics?.version }}</small></div>
+      <div class="sidebar-footer"><a class="button text-button" href="/servers">{{ t('Community webfront') }}</a><span>HiveSoftware</span><small>HiveOps {{ diagnostics?.version }}</small></div>
     </aside>
     <div class="main-column" :inert="isMobile && mobileOpen">
       <header class="topbar"><button class="icon-button sidebar-toggle" aria-label="Toggle navigation" :aria-expanded="navigationExpanded" @click="toggleSidebar"><Icon name="menu" :size="18" /></button><span class="breadcrumb">{{ pageLabel }}</span><SearchButton v-if="canSearch" :label="t('Search…')" @open="searching = true" /><div class="account"><a v-if="may(user, 'alerts.read') && !user.must_enroll" class="button icon-button bell" :href="adminURL({ page: 'alerts' })" :aria-label="alerts ? `Alerts, ${alerts} new` : 'Alerts'"><Icon name="bell" :size="17" /><span v-if="alerts" aria-hidden="true">{{ alerts > 99 ? '99+' : alerts }}</span></a><button v-if="!look.lock_theme" class="icon-button" :aria-label="theme === 'dark' ? 'Use light theme' : 'Use dark theme'" @click="toggleTheme"><Icon :name="theme === 'dark' ? 'sun' : 'moon'" :size="17" /></button><details class="account-menu"><summary><span class="avatar">{{ initials }}</span><span>{{ user.username }}</span><Icon name="chevron" :size="16" /></summary><div class="account-dropdown"><span class="account-role">{{ user.role }}</span><a class="button text-button" :href="adminURL({ page: 'account' })" @click="($event.currentTarget as HTMLElement).closest('details')?.removeAttribute('open')">{{ t('My account') }}</a><button class="text-button" :disabled="busy" @click="logout"><Icon name="logout" :size="16" />{{ t('Sign out') }}</button></div></details></div><FestiveArt v-if="look.festive" class="quiet" :season="look.festive" kind="garland" /></header>

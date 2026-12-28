@@ -71,6 +71,14 @@ func defaults() Settings {
 // Presets match the colour sets in web/src/style.css.
 var Presets = []string{"hive", "midnight", "forest", "crimson", "violet"}
 
+// Colour is the main colour of the website, for places outside its own pages.
+func (v Settings) Colour() string {
+	if v.Accent != "" {
+		return v.Accent
+	}
+	return map[string]string{"midnight": "#6ea8ff", "forest": "#66cf95", "crimson": "#ff8088", "violet": "#bd9bff", "hive": "#ff9f24"}[v.Preset]
+}
+
 var (
 	accentPattern     = regexp.MustCompile(`^#[0-9a-f]{6}$`)
 	repositoryPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_.-]{1,100}$`)

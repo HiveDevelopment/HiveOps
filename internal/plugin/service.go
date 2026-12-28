@@ -81,6 +81,17 @@ const (
 	PagePlayerStats = "player-stats"
 )
 
+// PreviewPath asks a plugin that replaces a page what a link to it should say. The
+// query has page, player, part and language. Any error means the standard text.
+const PreviewPath = "preview"
+
+// Preview is the answer to it, as plain text. Everybody can read it.
+type Preview struct {
+	Title       string `json:"title"`
+	Description string `json:"description"`
+	Map         string `json:"map,omitempty"` // whose picture to show
+}
+
 // Request asks for the data of a plugin page.
 type Request struct {
 	Path   string

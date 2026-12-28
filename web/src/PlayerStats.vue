@@ -40,7 +40,7 @@ const facts = computed(() => { const v = stats.value!; return ([
   ['shield', t('Melee kills'), v.melee, share(v.melee)], ['flag', t('Matches'), wins.value === null ? 0 : v.matches], ['alert', t('Suicides'), v.suicides],
 ] as [string, string, number | string, string?][]).filter(f => f[2]) })
 const rankNames = computed<Partial<Record<Sort, string>>>(() => ({ kills: t('Kills'), kd: 'K/D', streak: t('Best streak'), wins: t('Wins'), accuracy: t('Accuracy') }))
-const board = (props.public ? '#/leaderboard' : '#/admin/leaderboard') + (pagesOf(props.public)?.leaderboard ? `/${ownPage}` : '')
+const board = (props.public ? '/leaderboard' : '/admin/leaderboard') + (pagesOf(props.public)?.leaderboard ? `/${ownPage}` : '')
 const ranks = computed(() => stats.value?.ranks || [])
 const topRank = computed(() => [...ranks.value].sort((a, b) => a.rank - b.rank)[0])
 

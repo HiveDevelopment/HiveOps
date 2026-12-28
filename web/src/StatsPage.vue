@@ -9,7 +9,7 @@ import { ownPage, pagesOf } from './pluginPages'
 const props = defineProps<{ player: string; name?: string; part?: string; public?: boolean }>()
 const emit = defineEmits<{ error: [error: unknown] }>()
 const pages = computed(() => pagesOf(props.public)), plugin = computed(() => pages.value?.['player-stats'])
-const home = computed(() => props.public ? `#/players/${props.player}` : adminURL({ page: 'players', playerID: props.player, tab: 'stats' }))
+const home = computed(() => props.public ? `/players/${props.player}` : adminURL({ page: 'players', playerID: props.player, tab: 'stats' }))
 </script>
 <template>
   <p v-if="!pages" class="muted" role="status">{{ t('Loading statistics…') }}</p>

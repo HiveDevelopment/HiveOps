@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { openAddress } from './address'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { api, APIError, type GameServer, type User } from './api'
 import { t } from './lang'
@@ -57,7 +58,7 @@ function finished() { if (!closed) { closed = true; emit('close') } }
 function close() { dialog.value?.close(); finished() }
 function open(item: Item) {
   close()
-  if (item.href) window.location.hash = item.href
+  if (item.href) openAddress(item.href)
   else if (item.action === 'theme') emit('theme')
   else if (item.action === 'sign-in') emit('signIn')
   else if (item.action === 'sign-out') emit('signOut')
@@ -72,7 +73,7 @@ function enter(event: KeyboardEvent) {
   if (event.isComposing) return
   event.preventDefault()
   if (active.value) open(active.value)
-  else if (busy.value) { close(); window.location.hash = allPlayers(context.value, query.value) }
+  else if (busy.value) { close(); openAddress(allPlayers(context.value, query.value)) }
 }
 onMounted(() => dialog.value?.showModal())
 onUnmounted(() => { clearTimeout(timer); request?.abort() })

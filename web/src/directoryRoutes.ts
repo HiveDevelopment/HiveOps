@@ -20,5 +20,5 @@ export function directoryQuery(page: number, size: number, search = '') {
   return query.toString()
 }
 export function directoryURL(section: Directory, page: number, size: number, search = '', profile = '') {
-  return `#/${section}${profile ? `/${encodeURIComponent(profile)}` : ''}?${directoryQuery(page, size, search)}`
+  return `/${section}${profile ? `/${encodeURIComponent(profile)}` : ''}?${directoryQuery(page, size, search)}`
 }

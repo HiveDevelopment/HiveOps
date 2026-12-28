@@ -70,6 +70,11 @@ var Sample = plugin.Definition{
 						return nil, plugin.PageError{Status: 400, Text: "that is not right"}
 					}
 					return map[string]any{"servers": r.Servers, "public": r.Public, "settings": r.May != nil && r.May("plugins.configure")}, nil
+				case plugin.PreviewPath:
+					if r.Query.Get("page") != plugin.PageLeaderboard || r.Query.Get("part") != "match/1" {
+						return nil, plugin.PageError{Status: 404, Text: "page not found"}
+					}
+					return plugin.Preview{Title: "Match <1>", Description: r.Servers[0].Name, Map: "mp_rust"}, nil
 				case "line":
 					return <-lines, nil
 				case "panic":

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { openAddress } from './address'
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { api, type HostSettings, type SiteOverview, type SiteSettings } from './api'
 import { languages } from './lang'
@@ -59,7 +60,7 @@ async function save() {
   const wrong = form.value?.querySelector<HTMLInputElement>('input:invalid, textarea:invalid')
   if (!wrong) { await saveSite(); return }
   const part = wrong.closest<HTMLElement>('[data-part]')?.dataset.part || ''
-  if (part !== (props.part || '')) { window.location.hash = adminURL({ page: 'site', part: isSitePart(part) ? part : undefined }); await new Promise(done => setTimeout(done, 50)); await nextTick() }
+  if (part !== (props.part || '')) { openAddress(adminURL({ page: 'site', part: isSitePart(part) ? part : undefined })); await new Promise(done => setTimeout(done, 50)); await nextTick() }
   wrong.reportValidity()
 }
 const allowed = (role: string, choice: { permission: string; default: string[] }) => v.value!.roles[role]?.[choice.permission] ?? choice.default.includes(role)

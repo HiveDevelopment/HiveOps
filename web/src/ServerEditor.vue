@@ -9,7 +9,7 @@ const mode = ref(props.server ? 'keep' : 'off'), configured = ref(false), keyAva
 const transport = ref('legacy'), secret = ref(''), acceptLegacy = ref(false), rosterPolling = ref(false), allowControl = ref(false)
 const publication = ref({ published: false, chat: true, roster: true, profiles: true, join: true })
 const banners = ref(false), banner = computed(() => `${window.location.origin}/banners/${savedID.value}.svg`)
-const bannerCode = computed(() => `<a href="${window.location.origin}/#/servers"><img src="${banner.value}" width="468" height="72" alt="${form.value.name.replace(/[&<>"]/g, '')}"></a>`)
+const bannerCode = computed(() => `<a href="${window.location.origin}/servers"><img src="${banner.value}" width="468" height="72" alt="${form.value.name.replace(/[&<>"]/g, '')}"></a>`)
 const publicationReady = ref(!props.server)
 let publicationBefore = ''
 const busy = ref(false), error = ref(''), notice = ref('')

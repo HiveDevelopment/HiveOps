@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { openAddress } from './address'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { api, APIError, type GameServer, type Penalty, type PenaltyPage, type PlayerProfile, type SessionPage } from './api'
 import { adminURL, type ProfileTab } from './adminRoutes'
@@ -62,7 +63,7 @@ async function load() {
     fail(e)
   } finally { polling = false }
 }
-function penalise() { adding.value = true; window.location.hash = url('penalties') }
+function penalise() { adding.value = true; openAddress(url('penalties')) }
 const canCopy = !!navigator.clipboard
 async function copy() { try { await navigator.clipboard.writeText(profile.value!.player.guid); copied.value = true; setTimeout(() => { copied.value = false }, 2000) } catch { /* The identity stays selectable. */ } }
 const timer = setInterval(() => { if (!document.hidden) void load() }, 10000)

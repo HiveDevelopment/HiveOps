@@ -259,7 +259,9 @@ func NewWithWorkers(s *database.Store, c config.Config, log *slog.Logger, worker
 	mux.HandleFunc("PUT /api/servers/{id}", a.auth(a.requireServer("servers.manage", a.updateServer)))
 	mux.HandleFunc("DELETE /api/servers/{id}", a.auth(a.requireServer("servers.manage", a.deleteServer)))
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) { fail(w, 404, "endpoint not found") })
-	mux.Handle("/", web.Handler())
+	mux.HandleFunc("GET /robots.txt", a.robots)
+	mux.HandleFunc("GET /sitemap.xml", a.sitemap)
+	mux.Handle("/", a.website(web.Handler()))
 	return a.onlyListed(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("X-Frame-Options", "DENY")

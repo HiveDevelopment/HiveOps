@@ -27,34 +27,42 @@ func (a *API) publicCapabilities(w http.ResponseWriter, r *http.Request) {
 	}
 	send(w, 200, map[string]any{"enabled": a.config.PublicWeb, "pages": pages})
 }
+
+// takePublic limits the work that visitors without an account can cause.
+func (a *API) takePublic() (release func(), ok bool) {
+	a.publicMu.Lock()
+	now := time.Now()
+	if now.Sub(a.publicWindow) >= time.Second {
+		a.publicWindow = now
+		a.publicRequests = 0
+	}
+	a.publicRequests++
+	limited := a.publicRequests > 120
+	a.publicMu.Unlock()
+	if limited {
+		return nil, false
+	}
+	select {
+	case a.publicSlots <- struct{}{}:
+		return func() { <-a.publicSlots }, true
+	default:
+		return nil, false
+	}
+}
+
 func (a *API) public(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if !a.config.PublicWeb {
 			fail(w, 404, "public webfront is disabled")
 			return
 		}
-		a.publicMu.Lock()
-		now := time.Now()
-		if now.Sub(a.publicWindow) >= time.Second {
-			a.publicWindow = now
-			a.publicRequests = 0
-		}
-		a.publicRequests++
-		limited := a.publicRequests > 120
-		a.publicMu.Unlock()
-		if limited {
+		release, ok := a.takePublic()
+		if !ok {
 			w.Header().Set("Retry-After", "1")
 			fail(w, 429, "public service busy; retry shortly")
 			return
 		}
-		select {
-		case a.publicSlots <- struct{}{}:
-			defer func() { <-a.publicSlots }()
-		default:
-			w.Header().Set("Retry-After", "1")
-			fail(w, 429, "public service busy; retry shortly")
-			return
-		}
+		defer release()
 		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
 		defer cancel()
 		next(w, r.WithContext(ctx))

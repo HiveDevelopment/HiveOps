@@ -1,4 +1,5 @@
 import { computed, reactive } from 'vue'
+import { addressChanged } from './address'
 import { api } from './api'
 import { chooseLanguage } from './lang'
 
@@ -28,10 +29,14 @@ export function applyLook() {
   const colour = /^#[0-9a-f]{6}$/.test(look.accent) ? readable(look.accent, theme.value) : undefined
   for (const [name, value] of [['--accent', colour?.accent], ['--accent-strong', colour?.accent], ['--accent-text', colour?.text]] as const) if (value) root.style.setProperty(name, value); else root.style.removeProperty(name)
   document.querySelectorAll<HTMLLinkElement>('link[rel=icon], link[rel=apple-touch-icon]').forEach(link => { link.href = look.icon || '/branding/hive-icon.png' })
-  document.title = look.name || 'HiveOps · Modern game server administration'
 }
+// The server names the page that was opened first, often better than is known here, such
+// as a match. After that the website does it.
+let moved = false
+export function pageTitle(page: string, always = false) { if (moved || always) document.title = page ? `${page} · ${siteName.value}` : siteName.value }
 export function toggleTheme() { own.theme = theme.value === 'dark' ? 'light' : 'dark'; localStorage.setItem('hiveops-theme', own.theme); applyLook() }
 export async function loadLook() {
+  window.addEventListener(addressChanged, () => { moved = true }, { once: true })
   const saved = localStorage.getItem('hiveops-theme'); own.theme = saved === 'dark' || saved === 'light' ? saved : ''
   applyLook()
   try { Object.assign(look, await api<Look>('/site')) } catch { /* The standard look still works. */ }

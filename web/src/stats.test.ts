@@ -5,9 +5,9 @@ const weapon = (id: string, kills = 0, more: Partial<WeaponStat> = {}): WeaponSt
 describe('statistics', () => {
   it('keeps the leaderboard state in the address', () => {
     const board = { sort: 'kd' as const, ascending: true, page: 3, search: 'a&b', server: 'one' }
-    expect(parseBoard(boardURL('#/leaderboard', board))).toEqual(board)
-    expect(boardURL('#/leaderboard', firstBoard)).toBe('#/leaderboard')
-    expect(parseBoard('#/leaderboard?sort=guid&page=-1&order=x')).toEqual(firstBoard)
+    expect(parseBoard(boardURL('/leaderboard', board))).toEqual(board)
+    expect(boardURL('/leaderboard', firstBoard)).toBe('/leaderboard')
+    expect(parseBoard('/leaderboard?sort=guid&page=-1&order=x')).toEqual(firstBoard)
     expect(boardQuery(firstBoard, 25)).toBe('sort=kills&order=desc&page=1&page_size=25')
     expect(sortBy(firstBoard, 'kills').ascending).toBe(true)
     expect(sortBy({ ...board, sort: 'kills' }, 'kd')).toEqual({ ...board, sort: 'kd', ascending: false, page: 1 })

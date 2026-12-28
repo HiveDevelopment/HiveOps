@@ -9,8 +9,8 @@ const saved: SiteSettings = { name: '', tagline: '', description: '', links: [],
 describe('parts of the website settings', () => {
   it('have an address each', () => {
     for (const { id } of siteParts) expect(parseAdminRoute(adminURL({ page: 'site', part: id }))).toEqual(id ? { page: 'site', part: id } : { page: 'site' })
-    expect(adminURL({ page: 'site' })).toBe('#/admin/site')
-    for (const hash of ['#/admin/site/', '#/admin/site/nope', '#/admin/site/about/x', '#/admin/diagnostics/about']) expect(parseAdminRoute(hash)).toEqual({ page: 'missing' })
+    expect(adminURL({ page: 'site' })).toBe('/admin/site')
+    for (const hash of ['/admin/site/', '/admin/site/nope', '/admin/site/about/x', '/admin/diagnostics/about']) expect(parseAdminRoute(hash)).toEqual({ page: 'missing' })
   })
   it('say where something is not saved yet', () => {
     expect(changedParts(saved, { ...saved })).toEqual(new Set())
